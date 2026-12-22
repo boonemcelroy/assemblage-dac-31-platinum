@@ -27,6 +27,16 @@ cmake --build build --config Release
 
 On macOS, add `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` for a universal binary. JUCE 9.0.7 is downloaded automatically. `.github/workflows/build.yml` builds all three platforms on GitHub Actions.
 
+## Front panel
+
+The panel is a Blender render of the real unit's black faceplate. The buttons are part of the picture and do nothing. The LOCK and HDCD lights are live. To change the panel, edit the scripts in `art/` and render it again:
+
+```
+node art/make_artwork.js artwork.png            # white lettering (needs Playwright)
+pip install bpy pillow
+python art/render_faceplate.py artwork.png art/panel
+```
+
 ## Measure
 
 ```

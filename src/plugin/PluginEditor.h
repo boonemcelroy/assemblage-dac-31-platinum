@@ -1,8 +1,8 @@
 // Assemblage DAC 3.1 Platinum emulation
-// PluginEditor.h - the front panel. Indicators only: the emulation has no
-// user controls, so the buttons are drawn but do nothing, as if the unit's
-// panel were left at its power-up state (input auto-select, phase normal,
-// mute off).
+// PluginEditor.h - the front panel, a Blender render of the real faceplate
+// (see art/). Indicators only: the emulation has no user controls, so the
+// buttons are part of the picture. The panel shows the unit powered up with
+// the XLR input selected; the LOCK and HDCD lights follow the audio.
 
 #pragma once
 
@@ -20,11 +20,11 @@ public:
 
 private:
     void timerCallback() override;
-    void drawLed(juce::Graphics& g, juce::Point<float> centre, bool on, juce::Colour colour, const juce::String& label);
+    void drawLitLed(juce::Graphics&, const juce::Image& overlay, juce::Point<float> centre) const;
 
     AssemblageProcessor& processor_;
+    juce::Image faceplate_, lockLed_, hdcdLed_;
     bool lock_ = false, hdcd_ = false;
-    double rate_ = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AssemblageEditor)
 };
