@@ -26,7 +26,7 @@ Platinum was sold assembled only, at $2,698 (Secrets, July 2001).
 Every named Platinum part is modeled individually. For each one, [COMPONENTS.md](COMPONENTS.md) gives the datasheet figures used, the model, the assumptions and the measured effect.
 
 1. **S/PDIF link, CS8414 and Peter Schut VCXO PLL** (`ClockPLL.h`). The input jitter is data-correlated (it depends on the audio words actually sent) plus random. The CS8414 PLL contributes 200 ps of its own, and the VCXO loop at 2.3 Hz cleans that up. The result is 2.0 ps rms above 10 Hz, applied to every conversion of all four DACs.
-2. **PMD-200** (`PMD200.h`). HDCD decoding (libhdcd), automatic gain scaling, an 8x/4x/2x linear-phase filter (±0.0001 dB, >120 dB, 83.9-sample delay), a 10 ms crossfade to the HDCD transient filter, and 1 dB of overshoot headroom. The real chip then dithers and rounds to 24 bits; the emulation does not (see Precision).
+2. **PMD-200** (`PMD200.h`). HDCD decoding (libhdcd), automatic gain scaling, an 8x/4x/2x linear-phase filter, the HDCD transient filter, and 1 dB of overshoot headroom. Filter details are under PMD-200 filters. The real chip then dithers and rounds to 24 bits; the emulation does not (see Precision).
 3. **74AC86 XOR / ISO150.** Leg− gets the inverted word.
 4. **4 × PCM1704U-K** (`PCM1704.h`). Sign-magnitude ladders A and B, fixed bit errors calibrated to K-grade THD+N, glitches, gain and zero errors, PSRR and reference noise. The four chips are the best of a 48-chip batch, paired by gain.
 5. **Output legs** (`AnalogStage.h`). Each leg models:
@@ -40,6 +40,19 @@ Every named Platinum part is modeled individually. For each one, [COMPONENTS.md]
    Every corner comes from that leg's actual part values. Each op amp has loop-gain-dependent distortion, 1/f + white noise, PSRR and slew. The Caddock parts carry TCR self-heating, voltage coefficient, and Johnson plus excess noise.
 6. **Power supply** (`PowerSupply.h`). Simulated from the mains: transformer, HEXFRED bridge with reverse recovery, 6,800 µF reservoirs, LT1086/LT1033, and the Black Gate + OS-CON rail network. The output stages' signal current sags the rails through the network's impedance.
 7. **Balanced output and return to the host rate.** Pin 2 minus pin 3, a >140 dB linear-phase decimator, and 183 samples of reported latency. A 0 dBFS non-HDCD signal comes out at 0 dBFS. Peak-extended HDCD can reach +6 dBFS.
+
+## PMD-200 filters
+
+| Rate | Filter | Basis |
+|---|---|---|
+| 44.1 / 48 kHz | ±0.0001 dB to 20 kHz, >120 dB stopband, 83.9-sample delay | PMD-100 data sheet |
+| 44.1 / 48 kHz, HDCD transient flag | Flat to 16 kHz, −1.1 dB at 20 kHz, >118 dB above 22.05 kHz | Description in the HDCD paper; the curve itself is an estimate |
+| 88.2 / 96 kHz | −3 dB at 0.441 fs, −132 dB from 0.538 fs, 31-sample delay | PCM1732 data sheet, a Burr-Brown chip with Pacific Microsonics' decoder; no PMD-200 figure was found |
+| 176.4 / 192 kHz | Sharp filter, 83.8-sample delay | Assumption; nothing is published |
+
+All filters are padded to one length, so the plugin's latency stays 183 samples and filters can be exchanged with a plain switch, as the paper describes. The switch happens per channel, on the sample that completes the hidden-code command. `tools/pmd200_test.cpp` checks all of this and CI runs it.
+
+Sources: [PMD-100 data sheet](https://tech.juaneda.com/download/PMD100.pdf), [HDCD paper](https://tech.juaneda.com/download/hdcd.pdf), [PCM1732 data sheet](https://tech.juaneda.com/download/PCM1732.pdf).
 
 ## Precision
 
@@ -73,6 +86,7 @@ The non-HDCD path runs 7 dB below the PCM1704s' full scale: 6 dB of HDCD gain sc
 
 * **Filter part values.** 5.23 kΩ / 180 pF, 1 kΩ / 1 nF, and 1.21 kΩ ×2 with 1.2 nF / 820 pF were chosen to fit the documented 3rd-order topology and the 20 Hz to 20 kHz spec.
 * **HDCD transient filter.** Its coefficients were never published.
+* **88.2 / 96 kHz filter.** Taken from a related chip, not from the PMD-200.
 * **Unpublished part parameters.** Caddock voltage coefficient and noise index, Black Gate tan δ, the VCXO phase noise, and the PLL2 bandwidth (fitted to the 2 ps spec). See COMPONENTS.md.
 * **De-emphasis.** None: a host stream carries no emphasis flag.
 

@@ -12,10 +12,20 @@
 //      peak-extended material, and non-HDCD material is attenuated by the
 //      same 6 dB so both play at matched loudness.
 //   3. 8x oversampling reconstruction filter (4x at 88.2/96 kHz, 2x at
-//      176.4/192 kHz). Linear phase, +/-0.0001 dB passband to 0.4535 fs,
-//      >120 dB stopband, 83-sample group delay at 44.1 kHz (PMD-100/200 data
-//      sheet figures). The HDCD "transient filter" flag switches to a gentler
-//      second filter, as the decoder does when the encoder signals it.
+//      176.4/192 kHz), linear phase.
+//      44.1/48 kHz: +/-0.0001 dB passband to 0.4535 fs, >120 dB stopband,
+//      83-sample group delay (PMD-100 data sheet).
+//      88.2/96 kHz: a gentler filter with far less ringing. No PMD-200 figure
+//      has been found, so this follows the one published for the PCM1732, a
+//      Burr-Brown chip with Pacific Microsonics' decoder: -3 dB at 0.441 fs,
+//      -132 dB from 0.538 fs, 31-sample delay.
+//      176.4/192 kHz: nothing is published; the sharp filter is kept.
+//      The hidden code can select an HDCD "transient filter" per channel. Its
+//      coefficients were never published. The designers' paper says the
+//      filters are flat below 16 kHz, differ only from 16 to 22 kHz, reject
+//      strongly above Nyquist, share one group delay and are changed with a
+//      plain switch, and the filter here meets that description. (Johnson and
+//      Pflaumer, "Compatible Resolution Enhancement in Digital Audio Systems")
 //   4. 1 dB of design attenuation so intersample overs from the filter do
 //      not clip.
 //   5. Output words for the PCM1704s. The real chip dithers and rounds to 24
@@ -61,32 +71,30 @@ public:
         L_ = oversamplingFor(fs);
 
         if (L_ > 1) {
-            // Main filter: 168 taps per phase -> 83.9-sample group delay.
+            // Sharp filter: 168 taps per phase -> 83.9-sample group delay.
+            // The gentler filters are centred inside zero-padded prototypes
+            // of the same length, so every filter shares one group delay.
             normalLength_ = 168 * L_ - 1;
-            const double cutoff = 0.5 * (0.4535 + 0.5) / (double)L_;
-            auto h = designKaiserLowpass(normalLength_, cutoff, kaiserBeta(120.0));
+            const auto sharp = designKaiserLowpass(normalLength_, 0.5 * (0.4535 + 0.5) / (double)L_, kaiserBeta(120.0));
 
-            // HDCD transient filter: gentler, shorter, less ringing. It is
-            // centred inside a zero-padded prototype of the same length so
-            // both filters share one group delay and can be crossfaded.
-            const int tfLen = 48 * L_ - 1;
-            const double tfCut = 0.5 * (0.41 + 0.5465) / (double)L_;
-            auto t = designKaiserLowpass(tfLen, tfCut, kaiserBeta(100.0));
-            std::vector<double> padded((size_t)normalLength_, 0.0);
-            const int offset = (normalLength_ - tfLen) / 2;
-            for (int i = 0; i < tfLen; ++i) padded[(size_t)(offset + i)] = t[(size_t)i];
-            filter_[0].setup(h, padded, L_);
-            filter_[1].setup(h, padded, L_);
+            std::vector<double> main = sharp, transient = sharp;
+            if (L_ == 8)
+                transient = centred(designKaiserLowpass(113 * L_ - 1, 0.4652 / (double)L_, kaiserBeta(120.0)));
+            else if (L_ == 4)
+                main = transient = centred(designKaiserLowpass(62 * L_ + 1, 0.4512 / (double)L_, kaiserBeta(132.0)));
+            filter_[0].setup(main, transient, L_);
+            filter_[1].setup(main, transient, L_);
         } else {
             normalLength_ = 1;
             std::vector<double> unit {1.0};
             for (int c = 0; c < 2; ++c) filter_[c].setup(unit, unit, 1);
         }
 
-        tfStep_ = 1.0 / (0.010 * fs * L_); // 10 ms crossfade
         intBuf_.assign((size_t)(2 * kMaxChunk), 0);
         decoded_[0].assign((size_t)kMaxChunk, 0.0);
         decoded_[1].assign((size_t)kMaxChunk, 0.0);
+        transient_[0].assign((size_t)kMaxChunk, 0);
+        transient_[1].assign((size_t)kMaxChunk, 0);
         scratchA_.assign((size_t)L_, 0.0);
         scratchB_.assign((size_t)L_, 0.0);
         reset();
@@ -97,7 +105,6 @@ public:
         for (int c = 0; c < 2; ++c) {
             filter_[c].reset();
         }
-        tfMix_ = 0.0;
         hdcdActive_ = false;
     }
 
@@ -123,7 +130,15 @@ public:
                 intBuf_[(size_t)(2 * i)] = (int)std::nearbyint(inL[i] * 32768.0);
                 intBuf_[(size_t)(2 * i + 1)] = (int)std::nearbyint(inR[i] * 32768.0);
             }
-            _hdcd_process_stereo(&hdcd_, intBuf_.data(), n);
+            // One sample at a time, so a filter command takes effect at the
+            // sample that completes it, whatever the host's buffer size. It is
+            // valid only while the hidden code is present in both channels.
+            for (int i = 0; i < n; ++i) {
+                _hdcd_process_stereo(&hdcd_, &intBuf_[(size_t)(2 * i)], 1);
+                const bool present = hdcd_.channel[0].sustain > 0 && hdcd_.channel[1].sustain > 0;
+                for (int c = 0; c < 2; ++c)
+                    transient_[c][(size_t)i] = present && (hdcd_.channel[c].control & 32) ? 1 : 0;
+            }
             // libhdcd output: 16-bit full scale maps to 2^30, i.e. the decode
             // sits one bit (6 dB) under full scale - the PMD's own scaling.
             const double s = 1.0 / 2147483648.0;
@@ -140,30 +155,18 @@ public:
             for (int i = 0; i < n; ++i) {
                 decoded_[0][(size_t)i] = inL[i] * 0.5;
                 decoded_[1][(size_t)i] = inR[i] * 0.5;
+                transient_[0][(size_t)i] = transient_[1][(size_t)i] = 0;
             }
         }
-
-        const bool tfWanted = hdcdActive_ && (hdcd_.channel[0].control & 32);
-        const double tfTarget = tfWanted ? 1.0 : 0.0;
 
         // ---- 3/4/5: oversampling filter, headroom, output words ----
         double* words[2] = {wordL, wordR};
         for (int i = 0; i < n; ++i) {
-            const bool needTf = tfMix_ > 0.0 || tfTarget > 0.0;
             for (int c = 0; c < 2; ++c) {
-                filter_[c].process(decoded_[c][(size_t)i], scratchA_.data(),
-                                   needTf ? scratchB_.data() : nullptr);
-
-                double mix = tfMix_;
-                for (int p = 0; p < L_; ++p) {
-                    if (mix < tfTarget) mix = std::min(tfTarget, mix + tfStep_);
-                    else if (mix > tfTarget) mix = std::max(tfTarget, mix - tfStep_);
-                    double y = scratchA_[(size_t)p];
-                    if (needTf) y = y * (1.0 - mix) + scratchB_[(size_t)p] * mix;
-                    y *= kHeadroom;
-                    words[c][i * L_ + p] = toWord(y);
-                }
-                if (c == 1) tfMix_ = mix;
+                const bool transient = transient_[c][(size_t)i] != 0;
+                filter_[c].process(decoded_[c][(size_t)i], scratchA_.data(), transient ? scratchB_.data() : nullptr);
+                const std::vector<double>& y = transient ? scratchB_ : scratchA_;
+                for (int p = 0; p < L_; ++p) words[c][i * L_ + p] = toWord(y[(size_t)p] * kHeadroom);
             }
         }
     }
@@ -174,16 +177,22 @@ private:
     static double toWord(double y) { return std::clamp(y * 8388608.0, -8388608.0, kMaxWord); }
     static constexpr double kMaxWord = 8388608.0 - 1.0 / 1048576.0;
 
+    // Zero-pads a shorter prototype to the common length, keeping its centre.
+    std::vector<double> centred(const std::vector<double>& h) const {
+        std::vector<double> padded((size_t)normalLength_, 0.0);
+        std::copy(h.begin(), h.end(), padded.begin() + (normalLength_ - (int)h.size()) / 2);
+        return padded;
+    }
+
     double fs_ = 44100.0;
     int L_ = 8;
     int normalLength_ = 1;
     PolyphaseInterpolator filter_[2]; // bank A: main filter, bank B: HDCD transient filter
     hdcd_state_stereo hdcd_ {};
     bool hdcdActive_ = false;
-    double tfMix_ = 0.0;
-    double tfStep_ = 0.0;
     std::vector<int> intBuf_;
     std::vector<double> decoded_[2];
+    std::vector<uint8_t> transient_[2]; // per sample: use the transient filter
     std::vector<double> scratchA_, scratchB_;
 };
 

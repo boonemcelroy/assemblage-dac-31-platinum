@@ -18,14 +18,27 @@ elseif(UNIX)
   list(APPEND ASSEMBLAGE_FORMATS LV2)
 endif()
 
+# A test build has its own name and IDs, so it installs next to the released
+# plugin and a host can compare the two.
+option(ASSEMBLAGE_TEST_BUILD "Name the plugin as a separate test version" OFF)
+if(ASSEMBLAGE_TEST_BUILD)
+  set(ASSEMBLAGE_PRODUCT "wavRely Assemblage DAC 3.1 Platinum PMD200 Test")
+  set(ASSEMBLAGE_ID "assemblagedac31platinumtest")
+  set(ASSEMBLAGE_CODE Ad3T)
+else()
+  set(ASSEMBLAGE_PRODUCT "wavRely Assemblage DAC 3.1 Platinum")
+  set(ASSEMBLAGE_ID "assemblagedac31platinum")
+  set(ASSEMBLAGE_CODE Ad31)
+endif()
+
 juce_add_plugin(AssemblageDAC31
-  PRODUCT_NAME "wavRely Assemblage DAC 3.1 Platinum"
+  PRODUCT_NAME "${ASSEMBLAGE_PRODUCT}"
   COMPANY_NAME "wavRely"
-  BUNDLE_ID com.wavrely.assemblagedac31platinum
+  BUNDLE_ID com.wavrely.${ASSEMBLAGE_ID}
   PLUGIN_MANUFACTURER_CODE Wvry
-  PLUGIN_CODE Ad31
+  PLUGIN_CODE ${ASSEMBLAGE_CODE}
   FORMATS ${ASSEMBLAGE_FORMATS}
-  LV2URI "urn:wavrely:assemblagedac31platinum"
+  LV2URI "urn:wavrely:${ASSEMBLAGE_ID}"
   IS_SYNTH FALSE
   NEEDS_MIDI_INPUT FALSE
   NEEDS_MIDI_OUTPUT FALSE
