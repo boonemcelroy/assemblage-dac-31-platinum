@@ -114,3 +114,28 @@ jobs:
           name: AssemblageDAC31-${{ matrix.name }}
           path: dist/AssemblageDAC31-${{ matrix.name }}.zip
           if-no-files-found: error
+
+  # Attach the packages to a draft release. Drafts are visible only to people
+  # with write access; publishing one is a manual step on GitHub.
+  draft-release:
+    name: Draft release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: draft-release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Create draft release
+        run: |
+          gh release create "build-${{ github.run_number }}" packages/*.zip --draft \
+            --target "$GITHUB_SHA" \
+            --title "wavRely Assemblage DAC 3.1 Platinum, build ${{ github.run_number }}" \
+            --notes "Automated build of $GITHUB_SHA. See README.md in each package for install steps."
