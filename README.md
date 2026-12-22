@@ -9,6 +9,7 @@ The plugin models the PMD-200 HDCD decoder and 8x filter, four hand-selected PCM
 * HDCD is decoded only when the plugin receives the untouched 16-bit stream. Feed it the file directly, with no gain, dither or other plugins before it. The HDCD LED shows when decoding is active.
 * Latency is 183 samples. Hosts that compensate plugin delay handle it automatically.
 * Peak-extended HDCD can reach +6 dBFS, just as the real unit's output rises above its normal level. Leave headroom after it.
+* The standalone app only processes live input and cannot play files. Its input starts muted to prevent feedback: untick **Options > Audio/MIDI Settings > Mute audio input** to hear it.
 
 ## Install
 

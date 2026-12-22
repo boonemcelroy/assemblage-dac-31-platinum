@@ -16,11 +16,13 @@ namespace {
 struct Case {
     double rate;
     int block;
-    int channels;
+    int inputs, outputs;
     bool sixteenBit;
+    bool doublePrecision;
     bool restart; // stop and start the transport half way, as DAWs do
 };
 
+template <typename Sample>
 bool run(juce::AudioPluginFormatManager& formats, const juce::PluginDescription& desc, const Case& c) {
     juce::String error;
     auto plugin = formats.createPluginInstance(desc, c.rate, c.block, error);
@@ -29,18 +31,24 @@ bool run(juce::AudioPluginFormatManager& formats, const juce::PluginDescription&
         return false;
     }
 
-    const auto set = c.channels == 1 ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo();
     juce::AudioProcessor::BusesLayout layout;
-    layout.inputBuses.add(set);
-    layout.outputBuses.add(set);
+    layout.inputBuses.add(juce::AudioChannelSet::canonicalChannelSet(c.inputs));
+    layout.outputBuses.add(juce::AudioChannelSet::canonicalChannelSet(c.outputs));
     if (!plugin->setBusesLayout(layout)) {
-        std::printf("FAIL: %d-channel layout refused\n", c.channels);
+        std::printf("FAIL: %d in, %d out layout refused\n", c.inputs, c.outputs);
         return false;
     }
     plugin->enableAllBuses();
+    if (c.doublePrecision) {
+        if (!plugin->supportsDoublePrecisionProcessing()) {
+            std::puts("FAIL: 64-bit processing not supported");
+            return false;
+        }
+        plugin->setProcessingPrecision(juce::AudioProcessor::doublePrecision);
+    }
     plugin->prepareToPlay(c.rate, c.block);
 
-    juce::AudioBuffer<float> buffer(c.channels, c.block);
+    juce::AudioBuffer<Sample> buffer(c.outputs, c.block);
     juce::MidiBuffer midi;
     const int blocks = juce::jmax(8, (int)(c.rate * 1.0 / c.block));
     double in = 0.0, out = 0.0, seconds = 0.0;
@@ -52,7 +60,7 @@ bool run(juce::AudioPluginFormatManager& formats, const juce::PluginDescription&
         for (int i = 0; i < c.block; ++i) {
             double x = 0.25 * std::sin(juce::MathConstants<double>::twoPi * 1000.0 * ((double)b * c.block + i) / c.rate);
             if (c.sixteenBit) x = std::nearbyint(x * 32768.0) / 32768.0;
-            for (int ch = 0; ch < c.channels; ++ch) buffer.setSample(ch, i, (float)x);
+            for (int ch = 0; ch < c.outputs; ++ch) buffer.setSample(ch, i, ch < c.inputs ? (Sample)x : (Sample)0);
             if (b >= blocks * 3 / 4) in += x * x;
         }
         const auto start = std::chrono::steady_clock::now();
@@ -60,7 +68,7 @@ bool run(juce::AudioPluginFormatManager& formats, const juce::PluginDescription&
         seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         if (b >= blocks * 3 / 4)
             for (int i = 0; i < c.block; ++i) {
-                const double y = buffer.getSample(c.channels - 1, i);
+                const double y = buffer.getSample(c.outputs - 1, i);
                 out += y * y;
             }
     }
@@ -69,8 +77,8 @@ bool run(juce::AudioPluginFormatManager& formats, const juce::PluginDescription&
     const double gain = 10.0 * std::log10(out / in + 1e-30);
     const double speed = (double)blocks * c.block / c.rate / seconds;
     const bool ok = std::isfinite(gain) && std::fabs(gain) < 0.5;
-    std::printf("%s  %6.0f Hz  block %4d  %d ch  %s%s  gain %+.2f dB  %.1fx real time\n", ok ? "ok  " : "FAIL", c.rate,
-                c.block, c.channels, c.sixteenBit ? "16-bit" : "float ", c.restart ? "  restarted" : "", gain, speed);
+    std::printf("%s  %6.0f Hz  block %4d  %d in %d out  %s%s%s  gain %+.2f dB  %.1fx real time\n", ok ? "ok  " : "FAIL", c.rate,
+                c.block, c.inputs, c.outputs, c.sixteenBit ? "16-bit" : "float ", c.doublePrecision ? "  64-bit path" : "", c.restart ? "  restarted" : "", gain, speed);
     return ok;
 }
 
@@ -94,14 +102,19 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    // rate, block, inputs, outputs, 16-bit material, 64-bit path, restart
     const Case cases[] = {
-        {44100, 512, 2, false, false},  {44100, 512, 2, true, false},  {44100, 512, 1, true, false},
-        {44100, 64, 2, false, true},    {48000, 480, 2, false, false}, {48000, 512, 2, true, true},
-        {88200, 1024, 2, false, false}, {96000, 1024, 2, false, true}, {176400, 512, 2, false, false},
-        {192000, 2048, 2, false, false}, {352800, 512, 2, false, false}, {384000, 4096, 2, false, false},
+        {44100, 512, 2, 2, false, false, false},  {44100, 512, 2, 2, true, false, false},
+        {44100, 512, 1, 1, true, false, false},   {44100, 512, 1, 2, false, false, false},
+        {44100, 512, 2, 2, true, true, false},    {44100, 64, 2, 2, false, false, true},
+        {48000, 480, 2, 2, false, false, false},  {48000, 512, 2, 2, true, false, true},
+        {88200, 1024, 2, 2, false, false, false}, {96000, 1024, 2, 2, false, true, true},
+        {176400, 512, 2, 2, false, false, false}, {192000, 2048, 2, 2, false, true, false},
+        {352800, 512, 2, 2, false, true, false},  {384000, 4096, 2, 2, false, false, false},
     };
     bool ok = true;
-    for (const auto& c : cases) ok = run(formats, *found[0], c) && ok;
+    for (const auto& c : cases)
+        ok = (c.doublePrecision ? run<double>(formats, *found[0], c) : run<float>(formats, *found[0], c)) && ok;
     std::puts(ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }

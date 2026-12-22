@@ -24,14 +24,28 @@ void AssemblageProcessor::reset() {
 bool AssemblageProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     const auto out = layouts.getMainOutputChannelSet();
     if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo()) return false;
-    return layouts.getMainInputChannelSet() == out;
+    // Matching channels, or a mono source feeding both channels of the unit.
+    const auto in = layouts.getMainInputChannelSet();
+    return in == out || in == juce::AudioChannelSet::mono();
 }
 
 void AssemblageProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
+    processAudio(buffer);
+}
+
+void AssemblageProcessor::processBlock(juce::AudioBuffer<double>& buffer, juce::MidiBuffer&) {
+    processAudio(buffer);
+}
+
+template <typename Sample>
+void AssemblageProcessor::processAudio(juce::AudioBuffer<Sample>& buffer) {
     juce::ScopedNoDenormals noDenormals;
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
-    for (int ch = numIn; ch < numOut; ++ch) buffer.clear(ch, 0, buffer.getNumSamples());
+    for (int ch = numIn; ch < numOut; ++ch) {
+        if (numIn == 1) buffer.copyFrom(ch, 0, buffer, 0, 0, buffer.getNumSamples());
+        else buffer.clear(ch, 0, buffer.getNumSamples());
+    }
 
     const int channels = juce::jmin(2, numOut);
     dac_.process(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());

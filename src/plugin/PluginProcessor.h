@@ -20,7 +20,8 @@ public:
     void reset() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
-    using AudioProcessor::processBlock;
+    void processBlock(juce::AudioBuffer<double>&, juce::MidiBuffer&) override;
+    bool supportsDoublePrecisionProcessing() const override { return true; }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -46,6 +47,9 @@ public:
     double currentRate() const { return rate_.load(std::memory_order_relaxed); }
 
 private:
+    template <typename Sample>
+    void processAudio(juce::AudioBuffer<Sample>&);
+
     assemblage::AssemblageDAC dac_;
     std::atomic<bool> locked_ {false};
     std::atomic<bool> hdcd_ {false};

@@ -9,7 +9,7 @@ permissions:
 
 env:
   PRODUCT: wavRely Assemblage DAC 3.1 Platinum
-  VERSION: 1.0.0
+  VERSION: 1.0.1
 
 jobs:
   build:
@@ -118,7 +118,7 @@ jobs:
           $app = "$env:ProgramFiles\wavRely\Assemblage DAC 3.1 Platinum"
 
           $setup = (Get-ChildItem dist\*-Setup.exe).FullName
-          $run = Start-Process $setup -Wait -PassThru -ArgumentList $quiet
+          $run = Start-Process $setup -Wait -PassThru -ArgumentList "$quiet /TYPE=full"
           if ($run.ExitCode -ne 0) { throw "installer exited with $($run.ExitCode)" }
           foreach ($path in "$plugin\Contents\x86_64-win\$env:PRODUCT.vst3", "$app\$env:PRODUCT.exe") {
             if (-not (Test-Path $path)) { throw "not installed: $path" }

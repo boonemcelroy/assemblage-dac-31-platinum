@@ -52,6 +52,7 @@ public:
     // Processes one or two channels in place. Mono input drives both
     // channels of the unit and returns the left output.
     void process(float* const* channels, int numChannels, int numSamples);
+    void process(double* const* channels, int numChannels, int numSamples);
 
     // Total latency the host should compensate, in host samples.
     int latencySamples() const { return latency_; }
@@ -67,6 +68,8 @@ public:
 
 private:
     void selectChips();
+    template <typename Sample>
+    void processBlock(Sample* const* channels, int numChannels, int numSamples);
     void processChunk(const double* inL, const double* inR, double* outL, double* outR, int n);
 
     double fs_ = 44100.0;

@@ -160,9 +160,18 @@ void AssemblageDAC::reset() {
 }
 
 void AssemblageDAC::process(float* const* channels, int numChannels, int numSamples) {
+    processBlock(channels, numChannels, numSamples);
+}
+
+void AssemblageDAC::process(double* const* channels, int numChannels, int numSamples) {
+    processBlock(channels, numChannels, numSamples);
+}
+
+template <typename Sample>
+void AssemblageDAC::processBlock(Sample* const* channels, int numChannels, int numSamples) {
     if (numChannels <= 0 || numSamples <= 0) return;
-    float* left = channels[0];
-    float* right = numChannels > 1 ? channels[1] : nullptr;
+    Sample* left = channels[0];
+    Sample* right = numChannels > 1 ? channels[1] : nullptr;
 
     for (int start = 0; start < numSamples;) {
         const int n = std::min(PMD200::kMaxChunk, numSamples - start);
@@ -172,8 +181,8 @@ void AssemblageDAC::process(float* const* channels, int numChannels, int numSamp
         }
         processChunk(inBuf_[0].data(), inBuf_[1].data(), outBuf_[0].data(), outBuf_[1].data(), n);
         for (int i = 0; i < n; ++i) {
-            left[start + i] = (float)outBuf_[0][(size_t)i];
-            if (right) right[start + i] = (float)outBuf_[1][(size_t)i];
+            left[start + i] = (Sample)outBuf_[0][(size_t)i];
+            if (right) right[start + i] = (Sample)outBuf_[1][(size_t)i];
         }
         start += n;
     }
