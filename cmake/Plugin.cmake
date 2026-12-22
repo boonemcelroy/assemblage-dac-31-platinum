@@ -53,3 +53,14 @@ target_link_libraries(AssemblageDAC31
     juce::juce_recommended_config_flags
     juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)
+
+# A minimal host that plays audio through the finished VST3; run by CI.
+juce_add_console_app(host_test PRODUCT_NAME "host_test")
+target_sources(host_test PRIVATE tools/host_test.cpp)
+target_compile_definitions(host_test PRIVATE
+  JUCE_PLUGINHOST_VST3=1
+  JUCE_WEB_BROWSER=0
+  JUCE_USE_CURL=0)
+target_link_libraries(host_test PRIVATE
+  juce::juce_audio_processors
+  juce::juce_recommended_config_flags)

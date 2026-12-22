@@ -94,6 +94,12 @@ jobs:
           pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process \
             --validate "$PWD/dist/AssemblageDAC31-${{ matrix.name }}/VST3/$PRODUCT.vst3"
 
+      - name: Play audio through the VST3 (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          "$(find build -name host_test -type f -perm -u+x | head -1)" \
+            "dist/AssemblageDAC31-${{ matrix.name }}/VST3/$PRODUCT.vst3"
+
       - name: Build installer (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -124,6 +130,10 @@ jobs:
             -ArgumentList "--strictness-level 5 --validate-in-process --validate `"$plugin`""
           Get-Content pluginval.log
           if ($run.ExitCode -ne 0) { throw "pluginval exited with $($run.ExitCode)" }
+
+          $hostTest = (Get-ChildItem build -Recurse -Filter host_test.exe | Select-Object -First 1).FullName
+          & $hostTest $plugin
+          if ($LASTEXITCODE -ne 0) { throw "no usable audio from the installed plugin" }
 
           $run = Start-Process "$app\unins000.exe" -Wait -PassThru -ArgumentList $quiet
           if ($run.ExitCode -ne 0) { throw "uninstaller exited with $($run.ExitCode)" }
