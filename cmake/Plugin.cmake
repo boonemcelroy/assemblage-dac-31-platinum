@@ -35,6 +35,12 @@ juce_add_plugin(AssemblageDAC31
   VST3_CATEGORIES Fx Tools
   AU_MAIN_TYPE kAudioUnitType_Effect)
 
+# Front-panel images, rendered in Blender (see art/).
+juce_add_binary_data(AssemblageArt SOURCES
+  ${PROJECT_SOURCE_DIR}/art/panel/faceplate.png
+  ${PROJECT_SOURCE_DIR}/art/panel/led_lock.png
+  ${PROJECT_SOURCE_DIR}/art/panel/led_hdcd.png)
+
 target_sources(AssemblageDAC31 PRIVATE
   src/plugin/PluginProcessor.cpp
   src/plugin/PluginEditor.cpp)
@@ -48,11 +54,28 @@ target_compile_definitions(AssemblageDAC31 PUBLIC
 target_link_libraries(AssemblageDAC31
   PRIVATE
     assemblage_dsp
+    AssemblageArt
     juce::juce_audio_utils
   PUBLIC
     juce::juce_recommended_config_flags
     juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)
+
+# Saves the editor as PNG files, to check the panel without a host.
+# Not part of the default build: cmake --build build --target panel_snapshot
+juce_add_console_app(panel_snapshot PRODUCT_NAME "panel_snapshot")
+set_target_properties(panel_snapshot PROPERTIES EXCLUDE_FROM_ALL TRUE)
+target_sources(panel_snapshot PRIVATE
+  tools/panel_snapshot.cpp
+  src/plugin/PluginProcessor.cpp
+  src/plugin/PluginEditor.cpp)
+target_include_directories(panel_snapshot PRIVATE src/plugin)
+target_compile_definitions(panel_snapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(panel_snapshot PRIVATE
+  assemblage_dsp
+  AssemblageArt
+  juce::juce_audio_utils
+  juce::juce_recommended_config_flags)
 
 # A minimal host that plays audio through the finished VST3; run by CI.
 juce_add_console_app(host_test PRODUCT_NAME "host_test")
