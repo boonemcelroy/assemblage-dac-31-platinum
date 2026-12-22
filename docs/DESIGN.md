@@ -1,0 +1,71 @@
+# Assemblage DAC 3.1 Platinum: design notes
+
+This plugin emulates the Assemblage DAC 3.1 Platinum (The Parts Connection / Sonic Frontiers, about 2000 to 2001) one board and one component at a time. It has no user controls. The unit's front panel buttons (input, phase, mute) sit in their power-up state, and every other property is fixed. Every instance of the plugin is the same physical unit: resistor tolerances, PCM1704 ladder errors, noise and jitter all come from fixed seeds.
+
+## What the real unit contains
+
+| Block | Real part | Source |
+|---|---|---|
+| S/PDIF receiver | Crystal CS8414 behind Scientific Conversion SC982-04 transformers | Audio Electronics 6/2000 |
+| Jitter reduction | Peter Schut dual-PLL board (new on the 3.1), 2 ps spec | jeffchan.com, Secrets 7/2001 |
+| Digital filter | Pacific Microsonics PMD-200 (HDCD decoder plus 8x filter on a 100 MIPS Motorola DSP) | jeffchan.com |
+| Differential data | 74AC86 XOR gates make true and inverted words | AE 6/2000 |
+| Isolation | Burr-Brown ISO150 digital couplers | AE 6/2000 |
+| DACs | 4 x Burr-Brown PCM1704U-**K**, two per channel, true differential | jeffchan.com (Platinum boards) |
+| I/V | LT1357 + OPA604 servo on the stock 3.0; the Platinum uses OPA627BP throughout (modeled) | AE 6/2000, jeffchan.com |
+| Filter | Passive section plus active stage, 3rd order in total | AE 6/2000, jeffchan.com |
+| Output | OPA627**BP** with a BUF634 inside its feedback loop (Platinum) | jeffchan.com |
+| Resistors | Caddock (Platinum) | jeffchan.com |
+| Power | 3 toroids, 6 bridges, 40,000 uF, LT317/337 at +/-15 V, 78xx/79xx at 5 V | AE 6/2000, Secrets 7/2001 |
+| Output | Balanced XLR (RCA derived by cross-feeding the legs) | AE 6/2000 |
+
+Platinum was sold assembled only, at $2,698 (Secrets, July 2001).
+
+## Signal path in the code
+
+Every named Platinum part is modeled individually. For each one, [COMPONENTS.md](COMPONENTS.md) gives the datasheet figures used, the model, the assumptions and the measured effect.
+
+1. **S/PDIF link, CS8414 and Peter Schut VCXO PLL** (`ClockPLL.h`). The input jitter is data-correlated (it depends on the audio words actually sent) plus random. The CS8414 PLL contributes 200 ps of its own, and the VCXO loop at 2.3 Hz cleans that up. The result is 2.0 ps rms above 10 Hz, applied to every conversion of all four DACs.
+2. **PMD-200** (`PMD200.h`). HDCD decoding (libhdcd), automatic gain scaling, an 8x/4x/2x linear-phase filter (±0.0001 dB, >120 dB, 83.9-sample delay), a 10 ms crossfade to the HDCD transient filter, 1 dB of overshoot headroom, and mode-0 HF-weighted dither down to 24 bits.
+3. **74AC86 XOR / ISO150.** Leg− gets the inverted word.
+4. **4 × PCM1704U-K** (`PCM1704.h`). Sign-magnitude ladders A and B, fixed bit errors calibrated to K-grade THD+N, glitches, gain and zero errors, PSRR and reference noise. The four chips are the best of a 48-chip batch, paired by gain.
+5. **Output legs** (`AnalogStage.h`). Each leg models:
+   - the zero-order hold;
+   - the OPA627BP I/V with a Caddock Rf (5.23 kΩ) and a 180 pF polystyrene cap, at noise gain 8.1;
+   - the OPA627BP servo at 0.3 Hz;
+   - the Caddock / polypropylene RC at 158 kHz;
+   - the OPA627BP + BUF634 Sallen-Key at 133 kHz, Q 0.6;
+   - the Caddock 49.9 Ω build-out into 10 kΩ per pin.
+
+   Every corner comes from that leg's actual part values. Each op amp has loop-gain-dependent distortion, 1/f + white noise, PSRR and slew. The Caddock parts carry TCR self-heating, voltage coefficient, and Johnson plus excess noise.
+6. **Power supply** (`PowerSupply.h`). Simulated from the mains: transformer, HEXFRED bridge with reverse recovery, 6,800 µF reservoirs, LT1086/LT1033, and the Black Gate + OS-CON rail network. The output stages' signal current sags the rails through the network's impedance.
+7. **Balanced output and return to the host rate.** Pin 2 minus pin 3, a >140 dB linear-phase decimator, and 183 samples of reported latency. A 0 dBFS non-HDCD signal comes out at 0 dBFS. Peak-extended HDCD can reach +6 dBFS.
+
+## Measured performance of the emulation (`tools/measure.py`)
+
+| Measurement | Result |
+|---|---|
+| Frequency response | −0.02 dB at 20 Hz, −0.02 dB at 1 kHz, −0.06 dB at 15 kHz, −0.09 dB at 20 kHz, −11 dB at 21 kHz, −98 dB at 22 kHz |
+| THD+N, 1 kHz, 0 dBFS | −102.5 dB (0.0008 %) |
+| THD+N, −20 dBFS | −77.5 dB L / −79.2 dB R |
+| Noise, digital silence | −112 dB unweighted, 20 Hz to 20 kHz; hum below −150 dBFS |
+| Linearity | within 0.1 dB to −80 dBFS, 0.6 dB at −90, 1.2 dB at −110 |
+| Channel gains | L −0.02 dB, R +0.05 dB |
+| Jitter | 2.0 ps rms above 10 Hz |
+| Latency | 183 samples at every supported rate |
+| HDCD | detected and decoded on the libhdcd test discs |
+| CPU | about 5x real time for stereo 44.1 kHz on one core |
+
+The non-HDCD path runs 7 dB below the PCM1704s' full scale: 6 dB of HDCD gain scaling plus 1 dB of overshoot headroom. That costs some of the chips' error budget, and the differential pair wins about 3 dB of it back. The real unit makes the same trade.
+
+## Estimates (no schematic is public)
+
+* **Filter part values.** 5.23 kΩ / 180 pF, 1 kΩ / 1 nF, and 1.21 kΩ ×2 with 1.2 nF / 820 pF were chosen to fit the documented 3rd-order topology and the 20 Hz to 20 kHz spec.
+* **HDCD transient filter.** Its coefficients were never published.
+* **Unpublished part parameters.** Caddock voltage coefficient and noise index, Black Gate tan δ, the VCXO phase noise, and the PLL2 bandwidth (fitted to the 2 ps spec). See COMPONENTS.md.
+* **De-emphasis.** None: a host stream carries no emphasis flag.
+
+## Licences
+
+* libhdcd: Simplified BSD (third_party/libhdcd/LICENSE). Its copyright notice must ship with binaries.
+* JUCE 9: AGPLv3 or the JUCE commercial licence. Personal use is fine. Distributing builds requires one of the two.

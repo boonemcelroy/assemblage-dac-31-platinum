@@ -1,0 +1,116 @@
+name: Build plugin
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PRODUCT: wavRely Assemblage DAC 3.1 Platinum
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS-universal
+            cmake_extra: -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          - os: windows-latest
+            name: Windows-x64
+            cmake_extra: -A x64
+          - os: ubuntu-24.04
+            name: Linux-x64
+            cmake_extra: ""
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev \
+            libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl1-mesa-dev
+
+      - name: Configure
+        run: cmake -S . -B build -DASSEMBLAGE_BUILD_PLUGIN=ON -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_extra }}
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Collect
+        run: |
+          out="dist/AssemblageDAC31-${{ matrix.name }}"
+          mkdir -p "$out"
+          for format in VST3 AU LV2 Standalone; do
+            src="build/AssemblageDAC31_artefacts/Release/$format"
+            if [ -d "$src" ]; then cp -R "$src" "$out/"; fi
+          done
+          cp README.md docs/DESIGN.md docs/COMPONENTS.md "$out/"
+          find dist -maxdepth 4
+
+      - name: Sign ad hoc and check architectures (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          out="dist/AssemblageDAC31-${{ matrix.name }}"
+          for bundle in "$out/VST3/$PRODUCT.vst3" "$out/AU/$PRODUCT.component" "$out/Standalone/$PRODUCT.app"; do
+            codesign --force --deep --sign - "$bundle"
+            codesign --verify --deep --strict "$bundle"
+            lipo "$bundle/Contents/MacOS/$PRODUCT" -verify_arch arm64 x86_64
+            lipo -info "$bundle/Contents/MacOS/$PRODUCT"
+          done
+
+      - name: Validate AU (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
+          cp -R "dist/AssemblageDAC31-${{ matrix.name }}/AU/$PRODUCT.component" "$HOME/Library/Audio/Plug-Ins/Components/"
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx Ad31 Wvry
+
+      - name: Validate VST3 (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          curl -fsSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip -d pluginval
+          pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process \
+            --validate "$PWD/dist/AssemblageDAC31-${{ matrix.name }}/VST3/$PRODUCT.vst3"
+
+      - name: Validate VST3 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval
+          $plugin = "$PWD\dist\AssemblageDAC31-${{ matrix.name }}\VST3\$env:PRODUCT.vst3"
+          $run = Start-Process pluginval\pluginval.exe -Wait -PassThru -NoNewWindow -RedirectStandardOutput pluginval.log `
+            -ArgumentList "--strictness-level 5 --validate-in-process --validate `"$plugin`""
+          Get-Content pluginval.log
+          exit $run.ExitCode
+
+      # Archive before uploading: upload-artifact drops the executable bit,
+      # which would leave the Mac bundles unable to load.
+      - name: Package
+        run: |
+          cd dist
+          name="AssemblageDAC31-${{ matrix.name }}"
+          case "$RUNNER_OS" in
+            macOS) ditto -c -k --keepParent "$name" "$name.zip" ;;
+            Windows) 7z a -tzip "$name.zip" "$name" ;;
+            Linux) zip -qry "$name.zip" "$name" ;;
+          esac
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AssemblageDAC31-${{ matrix.name }}
+          path: dist/AssemblageDAC31-${{ matrix.name }}.zip
+          if-no-files-found: error

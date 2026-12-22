@@ -1,0 +1,54 @@
+// Assemblage DAC 3.1 Platinum emulation
+// PluginProcessor.cpp
+
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+AssemblageProcessor::AssemblageProcessor()
+    : AudioProcessor(BusesProperties()
+                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)) {}
+
+void AssemblageProcessor::prepareToPlay(double sampleRate, int) {
+    dac_.prepare(sampleRate);
+    setLatencySamples(dac_.latencySamples());
+    rate_.store(sampleRate);
+    locked_.store(false);
+    hdcd_.store(false);
+}
+
+void AssemblageProcessor::reset() {
+    dac_.reset();
+}
+
+bool AssemblageProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
+    const auto out = layouts.getMainOutputChannelSet();
+    if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo()) return false;
+    return layouts.getMainInputChannelSet() == out;
+}
+
+void AssemblageProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) {
+    juce::ScopedNoDenormals noDenormals;
+    const int numIn = getTotalNumInputChannels();
+    const int numOut = getTotalNumOutputChannels();
+    for (int ch = numIn; ch < numOut; ++ch) buffer.clear(ch, 0, buffer.getNumSamples());
+
+    const int channels = juce::jmin(2, numOut);
+    dac_.process(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
+
+    locked_.store(true, std::memory_order_relaxed);
+    hdcd_.store(dac_.hdcdActive(), std::memory_order_relaxed);
+}
+
+double AssemblageProcessor::getTailLengthSeconds() const {
+    const double sr = getSampleRate();
+    return sr > 0.0 ? (double)dac_.latencySamples() / sr : 0.0;
+}
+
+juce::AudioProcessorEditor* AssemblageProcessor::createEditor() {
+    return new AssemblageEditor(*this);
+}
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
+    return new AssemblageProcessor();
+}

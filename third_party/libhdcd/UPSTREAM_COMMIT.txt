@@ -1,0 +1,2 @@
+c574f998fc030a575b9fd9ff0b3ad05f571ee9c1 Thu Jul 6 00:05:11 2017 -0500
+https://github.com/bp0/libhdcd

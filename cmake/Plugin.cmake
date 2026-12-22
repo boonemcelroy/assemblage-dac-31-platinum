@@ -1,0 +1,55 @@
+# Assemblage DAC 3.1 Platinum emulation - JUCE plugin targets.
+
+include(FetchContent)
+if(DEFINED JUCE_DIR)
+  add_subdirectory(${JUCE_DIR} ${CMAKE_BINARY_DIR}/JUCE)
+else()
+  FetchContent_Declare(JUCE
+    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+    GIT_TAG 9.0.7
+    GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(JUCE)
+endif()
+
+set(ASSEMBLAGE_FORMATS VST3 Standalone)
+if(APPLE)
+  list(APPEND ASSEMBLAGE_FORMATS AU)
+elseif(UNIX)
+  list(APPEND ASSEMBLAGE_FORMATS LV2)
+endif()
+
+juce_add_plugin(AssemblageDAC31
+  PRODUCT_NAME "wavRely Assemblage DAC 3.1 Platinum"
+  COMPANY_NAME "wavRely"
+  BUNDLE_ID com.wavrely.assemblagedac31platinum
+  PLUGIN_MANUFACTURER_CODE Wvry
+  PLUGIN_CODE Ad31
+  FORMATS ${ASSEMBLAGE_FORMATS}
+  LV2URI "urn:wavrely:assemblagedac31platinum"
+  IS_SYNTH FALSE
+  NEEDS_MIDI_INPUT FALSE
+  NEEDS_MIDI_OUTPUT FALSE
+  IS_MIDI_EFFECT FALSE
+  EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+  COPY_PLUGIN_AFTER_BUILD FALSE
+  VST3_CATEGORIES Fx Tools
+  AU_MAIN_TYPE kAudioUnitType_Effect)
+
+target_sources(AssemblageDAC31 PRIVATE
+  src/plugin/PluginProcessor.cpp
+  src/plugin/PluginEditor.cpp)
+
+target_compile_definitions(AssemblageDAC31 PUBLIC
+  JUCE_WEB_BROWSER=0
+  JUCE_USE_CURL=0
+  JUCE_VST3_CAN_REPLACE_VST2=0
+  JUCE_DISPLAY_SPLASH_SCREEN=0)
+
+target_link_libraries(AssemblageDAC31
+  PRIVATE
+    assemblage_dsp
+    juce::juce_audio_utils
+  PUBLIC
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_lto_flags
+    juce::juce_recommended_warning_flags)

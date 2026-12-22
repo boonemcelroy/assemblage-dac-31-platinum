@@ -1,0 +1,34 @@
+# wavRely Assemblage DAC 3.1 Platinum: plugin emulation
+
+This is a zero-control emulation of the Sonic Frontiers / Parts Connection Assemblage DAC 3.1 Platinum, available as VST3 (all platforms), AU (macOS), LV2 (Linux) and a standalone app. Insert it as the last plugin in a chain, or put it on a file you want to hear through the unit. There is nothing to adjust.
+
+The plugin models the PMD-200 HDCD decoder and 8x filter, four hand-selected PCM1704U-K R-2R converters in true differential, OPA627BP op amps throughout (I/V, servo, output with BUF634), Caddock resistors, a power supply simulated from the mains (HEXFRED bridges, Black Gate and OS-CON rail network) and the dual-PLL clock. See [docs/DESIGN.md](docs/DESIGN.md) for the signal path and measurements, and [docs/COMPONENTS.md](docs/COMPONENTS.md) for the model of every named part (Caddock, Black Gate, OS-CON, HEXFRED, PCM1704-K, OPA627BP, BUF634, regulators, dual PLL) with its sources and assumptions.
+
+## Tips
+
+* HDCD is decoded only when the plugin receives the untouched 16-bit stream. Feed it the file directly, with no gain, dither or other plugins before it. The HDCD LED shows when decoding is active.
+* Latency is 183 samples. Hosts that compensate plugin delay handle it automatically.
+* Peak-extended HDCD can reach +6 dBFS, just as the real unit's output rises above its normal level. Leave headroom after it.
+
+## Install
+
+* **macOS:** copy `wavRely Assemblage DAC 3.1 Platinum.vst3` to `~/Library/Audio/Plug-Ins/VST3/` and the `.component` to `~/Library/Audio/Plug-Ins/Components/`. The builds are unsigned, so run `xattr -dr com.apple.quarantine <file>` on each one once.
+* **Windows:** copy the `.vst3` folder to `C:\Program Files\Common Files\VST3\`.
+* **Linux:** copy the `.vst3` to `~/.vst3/` and the `.lv2` to `~/.lv2/`.
+
+## Build
+
+```
+cmake -S . -B build -DASSEMBLAGE_BUILD_PLUGIN=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+```
+
+On macOS, add `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` for a universal binary. JUCE 9.0.7 is downloaded automatically. `.github/workflows/build.yml` builds all three platforms on GitHub Actions.
+
+## Measure
+
+```
+cmake -S . -B build && cmake --build build      # DSP core + offline renderer
+python3 tools/measure.py build/assemblage_render
+build/assemblage_render in.wav out.wav          # render a file through the unit
+```
