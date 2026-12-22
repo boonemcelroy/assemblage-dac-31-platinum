@@ -185,8 +185,19 @@ jobs:
           merge-multiple: true
 
       - name: Create draft release
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          gh release create "build-${{ github.run_number }}" packages/* --draft \
-            --target "$GITHUB_SHA" \
-            --title "wavRely Assemblage DAC 3.1 Platinum, build ${{ github.run_number }}" \
+          # GitHub refuses this token a release that targets a commit whose
+          # workflow files differ from the default branch, so on other branches
+          # leave the target out. The notes name the commit either way.
+          title="wavRely Assemblage DAC 3.1 Platinum, build ${{ github.run_number }}"
+          target=()
+          if [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
+            target=(--target "$GITHUB_SHA")
+          else
+            title="$title (test build, do not publish)"
+          fi
+          gh release create "build-${{ github.run_number }}" packages/* --draft "${target[@]}" \
+            --title "$title" \
             --notes "Automated build of $GITHUB_SHA. See README.md in each package for install steps."
