@@ -54,3 +54,7 @@ add_executable(jitter_bench tools/jitter_bench.cpp)
 target_include_directories(jitter_bench PRIVATE src/dsp)
 add_executable(psu_bench tools/psu_bench.cpp)
 target_include_directories(psu_bench PRIVATE src/dsp)
+
+# Opens the unit and runs audio through it; CI runs this on every platform.
+add_executable(smoke_test tools/smoke_test.cpp)
+target_link_libraries(smoke_test PRIVATE assemblage_dsp)

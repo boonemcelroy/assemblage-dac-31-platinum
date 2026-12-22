@@ -1,0 +1,47 @@
+name: Windows diagnosis (temporary)
+on:
+  push:
+jobs:
+  diag:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PRODUCT: wavRely Assemblage DAC 3.1 Platinum
+    steps:
+      - uses: actions/checkout@v7
+      - name: DSP smoke test
+        shell: bash
+        continue-on-error: true
+        run: |
+          cmake -S . -B b1 -A x64 && cmake --build b1 --config Release --target smoke_test --parallel
+          b1/Release/smoke_test.exe; echo "release exit $?"
+          cmake --build b1 --config Debug --target smoke_test --parallel
+          b1/Debug/smoke_test.exe; echo "debug exit $?"
+      - name: Build plugin with symbols
+        shell: bash
+        run: |
+          cmake -S . -B build -A x64 -DASSEMBLAGE_BUILD_PLUGIN=ON
+          cmake --build build --config RelWithDebInfo --target AssemblageDAC31_VST3 AssemblageDAC31_Standalone --parallel
+      - name: pluginval under cdb
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval
+          $plugin = "$PWD\build\AssemblageDAC31_artefacts\RelWithDebInfo\VST3\$env:PRODUCT.vst3"
+          $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
+          Test-Path $cdb
+          & $cdb -g -G -lines -c "sxe av; .lastevent; r; kn 60; q" pluginval\pluginval.exe --strictness-level 5 --validate-in-process --verbose --validate "$plugin" 2>&1 | Select-Object -Last 150
+      - name: Installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist\pkg | Out-Null
+          Copy-Item -Recurse build\AssemblageDAC31_artefacts\RelWithDebInfo\VST3 dist\pkg\VST3
+          Copy-Item -Recurse build\AssemblageDAC31_artefacts\RelWithDebInfo\Standalone dist\pkg\Standalone
+          Copy-Item README.md dist\pkg; Copy-Item third_party\libhdcd\LICENSE dist\pkg\libhdcd-LICENSE.txt
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DSourceDir=$PWD\dist\pkg" "/DOutputDir=$PWD\dist" installer\windows.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $setup = Get-ChildItem dist\*-Setup.exe
+          $p = Start-Process $setup -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=$PWD\install.log"
+          "installer exit $($p.ExitCode)"
+          Get-ChildItem -Recurse "$env:CommonProgramFiles\VST3", "$env:ProgramFiles\wavRely" | Select-Object FullName, Length | Format-Table -AutoSize -Wrap

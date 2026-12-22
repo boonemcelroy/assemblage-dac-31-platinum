@@ -1,7 +1,6 @@
 name: Build plugin
 
 on:
-  push:
   workflow_dispatch:
 
 permissions:
