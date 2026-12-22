@@ -47,7 +47,9 @@ jobs:
         run: cmake -S . -B build -DASSEMBLAGE_BUILD_PLUGIN=ON -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_extra }}
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        # An explicit limit: with make, a bare --parallel starts every job at once
+        # and can exhaust the runner's memory.
+        run: cmake --build build --config Release --parallel 4
 
       - name: DSP smoke and precision tests
         run: |

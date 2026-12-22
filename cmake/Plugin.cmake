@@ -62,7 +62,9 @@ target_link_libraries(AssemblageDAC31
     juce::juce_recommended_warning_flags)
 
 # Saves the editor as PNG files, to check the panel without a host.
+# Not part of the default build: cmake --build build --target panel_snapshot
 juce_add_console_app(panel_snapshot PRODUCT_NAME "panel_snapshot")
+set_target_properties(panel_snapshot PROPERTIES EXCLUDE_FROM_ALL TRUE)
 target_sources(panel_snapshot PRIVATE
   tools/panel_snapshot.cpp
   src/plugin/PluginProcessor.cpp
