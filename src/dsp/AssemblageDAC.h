@@ -5,7 +5,7 @@
 //
 //   Digital input board
 //     S/PDIF link + CS8414 receiver + Peter Schut VCXO PLL ...... ClockPLL
-//     PMD-200 HDCD decoder / 8x filter / dither ................. PMD200
+//     PMD-200 HDCD decoder / 8x filter .......................... PMD200
 //     74AC86 XOR: true and inverted data for the differential pair
 //     ISO150 galvanic isolators (bit-transparent)
 //   Left and right output boards (mirror images)
@@ -94,7 +94,7 @@ private:
     double batchMedian_ = 0.0;
     bool chipsSelected_ = false;
 
-    std::vector<int32_t> codes_[2];
+    std::vector<double> words_[2]; // 24-bit LSBs, fraction kept
     std::vector<double> inBuf_[2], outBuf_[2];
 };
 

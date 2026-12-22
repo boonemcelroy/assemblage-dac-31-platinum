@@ -121,8 +121,11 @@ public:
     }
 
     // code: 24-bit two's complement value in [-2^23, 2^23-1].
+    // fraction: what the source holds below the 24th bit, in LSBs from the
+    // centre of the code (-0.5 .. 0.5). The real chip has no such input; the
+    // emulation adds it linearly so high-resolution audio is not truncated.
     // Returns output current normalised to +/-1 = +/-1.2 mA.
-    double convert(int32_t code) {
+    double convert(int32_t code, double fraction = 0.0) {
         const int ladder = (code < 0) ? 1 : 0;
         const uint32_t mag = (uint32_t)((code < 0) ? (-(int64_t)code - 1) : code) & 0x7FFFFFu;
 
@@ -130,6 +133,7 @@ public:
         // sit symmetrically around zero), plus ladder bit errors.
         double value = (double)mag + 0.5 + lookup(errTable_[ladder], mag);
         if (ladder) value = -value;
+        value += fraction;
 
         // Dynamic glitch charge from bits switching since the last code.
         double glitch = 0.0;

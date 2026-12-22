@@ -52,6 +52,7 @@ bool run(juce::AudioPluginFormatManager& formats, const juce::PluginDescription&
     juce::MidiBuffer midi;
     const int blocks = juce::jmax(8, (int)(c.rate * 1.0 / c.block));
     double in = 0.0, out = 0.0, seconds = 0.0;
+    int samples = 0, on24BitGrid = 0;
     for (int b = 0; b < blocks; ++b) {
         if (c.restart && b == blocks / 2) {
             plugin->releaseResources();
@@ -70,15 +71,21 @@ bool run(juce::AudioPluginFormatManager& formats, const juce::PluginDescription&
             for (int i = 0; i < c.block; ++i) {
                 const double y = buffer.getSample(c.outputs - 1, i);
                 out += y * y;
+                // Output rounded to 24 bits or fewer would always land here.
+                const double steps = y * 8388608.0;
+                ++samples;
+                if (juce::exactlyEqual(steps, std::floor(steps))) ++on24BitGrid;
             }
     }
     plugin->releaseResources();
 
     const double gain = 10.0 * std::log10(out / in + 1e-30);
     const double speed = (double)blocks * c.block / c.rate / seconds;
-    const bool ok = std::isfinite(gain) && std::fabs(gain) < 0.5;
-    std::printf("%s  %6.0f Hz  block %4d  %d in %d out  %s%s%s  gain %+.2f dB  %.1fx real time\n", ok ? "ok  " : "FAIL", c.rate,
-                c.block, c.inputs, c.outputs, c.sixteenBit ? "16-bit" : "float ", c.doublePrecision ? "  64-bit path" : "", c.restart ? "  restarted" : "", gain, speed);
+    const bool highResolution = on24BitGrid < samples / 2;
+    const bool ok = std::isfinite(gain) && std::fabs(gain) < 0.5 && highResolution;
+    std::printf("%s  %6.0f Hz  block %4d  %d in %d out  %s%s%s  gain %+.2f dB  %s  %.1fx real time\n", ok ? "ok  " : "FAIL", c.rate,
+                c.block, c.inputs, c.outputs, c.sixteenBit ? "16-bit" : "float ", c.doublePrecision ? "  64-bit path" : "", c.restart ? "  restarted" : "", gain,
+                highResolution ? "beyond 24-bit" : "ROUNDED", speed);
     return ok;
 }
 

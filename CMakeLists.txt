@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # without the Visual C++ Redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(AssemblageDAC31Platinum VERSION 1.0.1 LANGUAGES C CXX)
+project(AssemblageDAC31Platinum VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -58,3 +58,7 @@ target_include_directories(psu_bench PRIVATE src/dsp)
 # Opens the unit and runs audio through it; CI runs this on every platform.
 add_executable(smoke_test tools/smoke_test.cpp)
 target_link_libraries(smoke_test PRIVATE assemblage_dsp)
+
+# Checks that nothing in the chain rounds the audio to 24 bits or fewer.
+add_executable(precision_test tools/precision_test.cpp)
+target_link_libraries(precision_test PRIVATE assemblage_dsp)

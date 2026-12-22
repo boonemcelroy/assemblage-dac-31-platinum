@@ -122,7 +122,7 @@ void AssemblageDAC::prepare(double sampleRate) {
 
     const int maxHigh = PMD200::kMaxChunk * L_;
     for (int c = 0; c < 2; ++c) {
-        codes_[c].assign((size_t)maxHigh, 0);
+        words_[c].assign((size_t)maxHigh, 0.0);
         inBuf_[c].assign((size_t)PMD200::kMaxChunk, 0.0);
         outBuf_[c].assign((size_t)PMD200::kMaxChunk, 0.0);
     }
@@ -189,8 +189,8 @@ void AssemblageDAC::processBlock(Sample* const* channels, int numChannels, int n
 }
 
 void AssemblageDAC::processChunk(const double* inL, const double* inR, double* outL, double* outR, int n) {
-    // Digital input board: HDCD decode, 8x filter, dither, 24-bit words.
-    pmd_.process(inL, inR, n, codes_[0].data(), codes_[1].data());
+    // Digital input board: HDCD decode, 8x filter.
+    pmd_.process(inL, inR, n, words_[0].data(), words_[1].data());
 
     double* outs[2] = {outL, outR};
     PowerSupply::Rails rails[2];
@@ -207,13 +207,19 @@ void AssemblageDAC::processChunk(const double* inL, const double* inR, double* o
             psu_.next(supplyCurrent_, rails);       // one power supply, two output boards
 
             for (int ch = 0; ch < 2; ++ch) {
-                const int32_t code = codes_[ch][(size_t)idx];
+                // The 24-bit code switches the ladder; what lies below its last
+                // bit is carried alongside, so nothing is rounded away.
+                const double w = words_[ch][(size_t)idx];
+                const double whole = std::floor(w);
+                const int32_t code = (int32_t)whole;
+                const double fraction = w - whole - 0.5; // from the centre of the code
                 // 74AC86 XOR: leg- receives the bit-inverted word
                 const int32_t codes[2] = {code, ~code};
+                const double fractions[2] = {fraction, -fraction};
                 double v[2];
                 double iPos = 0.0, iNeg = 0.0;
                 for (int l = 0; l < 2; ++l) {
-                    double c = dac_[ch][l].convert(codes[l]);
+                    double c = dac_[ch][l].convert(codes[l], fractions[l]);
                     // Sampling-instant error: the current step lands tau early/late
                     const double slope = (c - prevCurrent_[ch][l]) * convRate_;
                     prevCurrent_[ch][l] = c;

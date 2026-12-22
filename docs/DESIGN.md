@@ -26,7 +26,7 @@ Platinum was sold assembled only, at $2,698 (Secrets, July 2001).
 Every named Platinum part is modeled individually. For each one, [COMPONENTS.md](COMPONENTS.md) gives the datasheet figures used, the model, the assumptions and the measured effect.
 
 1. **S/PDIF link, CS8414 and Peter Schut VCXO PLL** (`ClockPLL.h`). The input jitter is data-correlated (it depends on the audio words actually sent) plus random. The CS8414 PLL contributes 200 ps of its own, and the VCXO loop at 2.3 Hz cleans that up. The result is 2.0 ps rms above 10 Hz, applied to every conversion of all four DACs.
-2. **PMD-200** (`PMD200.h`). HDCD decoding (libhdcd), automatic gain scaling, an 8x/4x/2x linear-phase filter (±0.0001 dB, >120 dB, 83.9-sample delay), a 10 ms crossfade to the HDCD transient filter, 1 dB of overshoot headroom, and mode-0 HF-weighted dither down to 24 bits.
+2. **PMD-200** (`PMD200.h`). HDCD decoding (libhdcd), automatic gain scaling, an 8x/4x/2x linear-phase filter (±0.0001 dB, >120 dB, 83.9-sample delay), a 10 ms crossfade to the HDCD transient filter, and 1 dB of overshoot headroom. The real chip then dithers and rounds to 24 bits; the emulation does not (see Precision).
 3. **74AC86 XOR / ISO150.** Leg− gets the inverted word.
 4. **4 × PCM1704U-K** (`PCM1704.h`). Sign-magnitude ladders A and B, fixed bit errors calibrated to K-grade THD+N, glitches, gain and zero errors, PSRR and reference noise. The four chips are the best of a 48-chip batch, paired by gain.
 5. **Output legs** (`AnalogStage.h`). Each leg models:
@@ -40,6 +40,17 @@ Every named Platinum part is modeled individually. For each one, [COMPONENTS.md]
    Every corner comes from that leg's actual part values. Each op amp has loop-gain-dependent distortion, 1/f + white noise, PSRR and slew. The Caddock parts carry TCR self-heating, voltage coefficient, and Johnson plus excess noise.
 6. **Power supply** (`PowerSupply.h`). Simulated from the mains: transformer, HEXFRED bridge with reverse recovery, 6,800 µF reservoirs, LT1086/LT1033, and the Black Gate + OS-CON rail network. The output stages' signal current sags the rails through the network's impedance.
 7. **Balanced output and return to the host rate.** Pin 2 minus pin 3, a >140 dB linear-phase decimator, and 183 samples of reported latency. A 0 dBFS non-HDCD signal comes out at 0 dBFS. Peak-extended HDCD can reach +6 dBFS.
+
+## Precision
+
+This is the one deliberate departure from the hardware. The real unit accepts at most 24-bit words, and its filter chip rounds to 24 bits. The emulation never rounds the audio:
+
+- All processing is 64-bit floating point. The output has the host's own format: 32-bit float, or 64-bit in hosts that use it.
+- The 24-bit code still switches the PCM1704 ladder, so the chips' bit errors and glitches are unchanged. The part of the signal below the 24th bit is carried alongside and added back.
+- Only exact 16-bit input goes through the HDCD decoder, whose output is 32-bit. Other material bypasses it.
+- `tools/precision_test.cpp` checks that a tone at the last bit of 32-bit audio passes at the right level. CI runs it on every build.
+
+The modelled analog noise (-112 dB) and chip distortion are still there, because they are part of the unit's sound. The output is therefore not sample-identical to the input.
 
 ## Measured performance of the emulation (`tools/measure.py`)
 

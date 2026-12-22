@@ -18,8 +18,10 @@
 //      second filter, as the decoder does when the encoder signals it.
 //   4. 1 dB of design attenuation so intersample overs from the filter do
 //      not clip.
-//   5. Dither mode 0 (factory default): minimum-level high-frequency-weighted
-//      TPDF dither, then requantisation to the 24-bit words the PCM1704s take.
+//   5. Output words for the PCM1704s. The real chip dithers and rounds to 24
+//      bits here. The emulation deliberately does not: words keep their full
+//      double-precision fraction, so 24-bit, 32-bit and 64-bit sources are
+//      never requantised. With nothing rounded, no dither is needed.
 //
 // Input that is not bit-exact 16-bit (24-bit or processed material) cannot
 // carry HDCD codes, so it skips the decoder and gets the plain 6 dB scaling,
@@ -27,13 +29,13 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <vector>
 
 #include "Filters.h"
-#include "Random.h"
 
 extern "C" {
 #include "hdcd_decode2.h"
@@ -94,9 +96,7 @@ public:
         _hdcd_reset_stereo(&hdcd_, (unsigned)std::lround(fs_), 16, 2000, 0);
         for (int c = 0; c < 2; ++c) {
             filter_[c].reset();
-            ditherPrev_[c] = 0.0;
         }
-        ditherRng_.reseed(0x0D17E5D17E2000ull);
         tfMix_ = 0.0;
         hdcdActive_ = false;
     }
@@ -105,9 +105,9 @@ public:
     int groupDelayHighRate() const { return (normalLength_ - 1) / 2; }
     bool hdcdActive() const { return hdcdActive_; }
 
-    // Processes up to kMaxChunk stereo input samples. Writes n * L 24-bit
-    // codes per channel into codeL / codeR.
-    void process(const double* inL, const double* inR, int n, int32_t* codeL, int32_t* codeR) {
+    // Processes up to kMaxChunk stereo input samples. Writes n * L words
+    // per channel into wordL / wordR, in 24-bit LSBs with their fraction.
+    void process(const double* inL, const double* inR, int n, double* wordL, double* wordR) {
         // ---- 1/2: HDCD decode + gain scaling -------------------------------
         bool exact16 = true;
         for (int i = 0; i < n && exact16; ++i) {
@@ -146,8 +146,8 @@ public:
         const bool tfWanted = hdcdActive_ && (hdcd_.channel[0].control & 32);
         const double tfTarget = tfWanted ? 1.0 : 0.0;
 
-        // ---- 3/4/5: oversampling filter, headroom, dither, 24-bit words ----
-        int32_t* codes[2] = {codeL, codeR};
+        // ---- 3/4/5: oversampling filter, headroom, output words ----
+        double* words[2] = {wordL, wordR};
         for (int i = 0; i < n; ++i) {
             const bool needTf = tfMix_ > 0.0 || tfTarget > 0.0;
             for (int c = 0; c < 2; ++c) {
@@ -161,7 +161,7 @@ public:
                     double y = scratchA_[(size_t)p];
                     if (needTf) y = y * (1.0 - mix) + scratchB_[(size_t)p] * mix;
                     y *= kHeadroom;
-                    codes[c][i * L_ + p] = quantise24(y, c);
+                    words[c][i * L_ + p] = toWord(y);
                 }
                 if (c == 1) tfMix_ = mix;
             }
@@ -169,16 +169,10 @@ public:
     }
 
 private:
-    int32_t quantise24(double y, int c) {
-        // Mode 0 dither: first-difference (high-pass weighted) TPDF, +/-1 LSB.
-        const double u = ditherRng_.uniformCentered();
-        const double d = u - ditherPrev_[c];
-        ditherPrev_[c] = u;
-        double q = std::floor(y * 8388608.0 + d + 0.5);
-        if (q > 8388607.0) q = 8388607.0;
-        if (q < -8388608.0) q = -8388608.0;
-        return (int32_t)q;
-    }
+    // Scales to 24-bit LSBs, limited to the converters' full scale but not
+    // rounded: the fraction below the last bit travels on to the PCM1704s.
+    static double toWord(double y) { return std::clamp(y * 8388608.0, -8388608.0, kMaxWord); }
+    static constexpr double kMaxWord = 8388608.0 - 1.0 / 1048576.0;
 
     double fs_ = 44100.0;
     int L_ = 8;
@@ -188,8 +182,6 @@ private:
     bool hdcdActive_ = false;
     double tfMix_ = 0.0;
     double tfStep_ = 0.0;
-    Rng ditherRng_;
-    double ditherPrev_[2] {0.0, 0.0};
     std::vector<int> intBuf_;
     std::vector<double> decoded_[2];
     std::vector<double> scratchA_, scratchB_;
