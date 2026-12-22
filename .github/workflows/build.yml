@@ -113,7 +113,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $variant = if ($env:TEST_BUILD -eq "ON") { @("/DTestBuild") } else { @() }
+          $variant = @(if ($env:TEST_BUILD -eq "ON") { "/DTestBuild" })
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" @variant "/DAppVersion=$env:VERSION" `
             "/DSourceDir=$PWD\dist\AssemblageDAC31-${{ matrix.name }}" "/DOutputDir=$PWD\dist" installer\windows.iss
           exit $LASTEXITCODE
