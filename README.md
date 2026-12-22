@@ -1,6 +1,6 @@
 # wavRely Assemblage DAC 3.1 Platinum: plugin emulation
 
-This is a zero-control emulation of the Sonic Frontiers / Parts Connection Assemblage DAC 3.1 Platinum, available as VST3 (all platforms), AU (macOS), LV2 (Linux) and a standalone app. Insert it as the last plugin in a chain, or put it on a file you want to hear through the unit. There is nothing to adjust.
+This is an emulation of the Sonic Frontiers / Parts Connection Assemblage DAC 3.1 Platinum, available as VST3 (all platforms), AU (macOS), LV2 (Linux) and a standalone app. Insert it as the last plugin in a chain, or put it on a file you want to hear through the unit. The only control is the PHASE button, which compares two sets of digital filters.
 
 The plugin models the PMD-200 HDCD decoder and 8x filter, four hand-selected PCM1704U-K R-2R converters in true differential, OPA627BP op amps throughout (I/V, servo, output with BUF634), Caddock resistors, a power supply simulated from the mains (HEXFRED bridges, Black Gate and OS-CON rail network) and the dual-PLL clock. See [docs/DESIGN.md](docs/DESIGN.md) for the signal path and measurements, and [docs/COMPONENTS.md](docs/COMPONENTS.md) for the model of every named part (Caddock, Black Gate, OS-CON, HEXFRED, PCM1704-K, OPA627BP, BUF634, regulators, dual PLL) with its sources and assumptions.
 
@@ -11,6 +11,15 @@ The plugin models the PMD-200 HDCD decoder and 8x filter, four hand-selected PCM
 * Latency is 183 samples. Hosts that compensate plugin delay handle it automatically.
 * Peak-extended HDCD can reach +6 dBFS, just as the real unit's output rises above its normal level. Leave headroom after it.
 * The standalone app only processes live input and cannot play files. Its input starts muted to prevent feedback: untick **Options > Audio/MIDI Settings > Mute audio input** to hear it.
+
+## Comparing the filters
+
+Click **PHASE** on the panel. The caption under it and the 180° light show which PMD-200 filters are playing:
+
+* **FILTERS: OLD** (light off, the default): the filters used up to version 1.2.0.
+* **FILTERS: NEW** (light on): a gentler filter at 88.2 and 96 kHz, and a redesigned HDCD transient filter.
+
+The change is click-free, works during playback, is saved with the session and can be automated ("New PMD-200 Filters"). At 44.1, 48, 176.4 and 192 kHz the two are identical, except on HDCD material that uses the transient filter.
 
 ## Install
 
@@ -29,7 +38,7 @@ On macOS, add `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` for a universal binary.
 
 ## Front panel
 
-The panel is a Blender render of the real unit's black faceplate. The buttons are part of the picture and do nothing. The LOCK and HDCD lights are live. To change the panel, edit the scripts in `art/` and render it again:
+The panel is a Blender render of the real unit's black faceplate. The PHASE button switches the filters; the other buttons are part of the picture. The LOCK, HDCD and 180° lights are live. To change the panel, edit the scripts in `art/` and render it again:
 
 ```
 node art/make_artwork.js artwork.png            # white lettering (needs Playwright)

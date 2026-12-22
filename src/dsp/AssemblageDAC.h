@@ -57,6 +57,11 @@ public:
     // Total latency the host should compensate, in host samples.
     int latencySamples() const { return latency_; }
 
+    // Switches the PMD-200 between the filters used up to 1.2.0 (off, the
+    // default) and the new ones. Safe while audio runs; call it from the same
+    // thread as process().
+    void setNewFilters(bool on) { pmd_.setNewFilters(on); }
+
     bool hdcdActive() const { return pmd_.hdcdActive(); }
     int oversampling() const { return L_; }
 

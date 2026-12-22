@@ -7,9 +7,13 @@
 AssemblageProcessor::AssemblageProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)) {}
+                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      newFilters_(new juce::AudioParameterBool({"newFilters", 1}, "New PMD-200 Filters", false)) {
+    addParameter(newFilters_);
+}
 
 void AssemblageProcessor::prepareToPlay(double sampleRate, int) {
+    dac_.setNewFilters(newFilters_->get());
     dac_.prepare(sampleRate);
     setLatencySamples(dac_.latencySamples());
     rate_.store(sampleRate);
@@ -48,6 +52,7 @@ void AssemblageProcessor::processAudio(juce::AudioBuffer<Sample>& buffer) {
     }
 
     const int channels = juce::jmin(2, numOut);
+    dac_.setNewFilters(newFilters_->get());
     dac_.process(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
 
     locked_.store(true, std::memory_order_relaxed);
@@ -57,6 +62,20 @@ void AssemblageProcessor::processAudio(juce::AudioBuffer<Sample>& buffer) {
 double AssemblageProcessor::getTailLengthSeconds() const {
     const double sr = getSampleRate();
     return sr > 0.0 ? (double)dac_.latencySamples() / sr : 0.0;
+}
+
+void AssemblageProcessor::getStateInformation(juce::MemoryBlock& data) {
+    juce::XmlElement state("AssemblageDAC31");
+    state.setAttribute("newFilters", newFilters_->get());
+    copyXmlToBinary(state, data);
+}
+
+void AssemblageProcessor::setStateInformation(const void* data, int size) {
+    // Sessions saved before the control existed hold no state and keep the
+    // original filters.
+    const auto state = getXmlFromBinary(data, size);
+    if (state != nullptr && state->hasTagName("AssemblageDAC31"))
+        newFilters_->setValueNotifyingHost(state->getBoolAttribute("newFilters", false) ? 1.f : 0.f);
 }
 
 juce::AudioProcessorEditor* AssemblageProcessor::createEditor() {

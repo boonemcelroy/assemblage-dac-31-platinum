@@ -1,7 +1,9 @@
 // Assemblage DAC 3.1 Platinum emulation
 // render.cpp - offline renderer: runs a WAV file through the emulated unit.
 //
-//   assemblage_render input.wav output.wav
+//   assemblage_render input.wav output.wav [new]
+//
+// "new" selects the new PMD-200 filters.
 //
 // Reads 16/24/32-bit PCM or 32-bit float WAV (mono or stereo), writes a
 // 32-bit float WAV with the plugin's latency removed. Used for listening
@@ -112,7 +114,7 @@ bool writeWavFloat(const char* path, const Wav& w) {
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::fprintf(stderr, "usage: %s input.wav output.wav\n", argv[0]);
+        std::fprintf(stderr, "usage: %s input.wav output.wav [new]\n", argv[0]);
         return 1;
     }
     Wav in;
@@ -123,6 +125,7 @@ int main(int argc, char** argv) {
     const int chans = std::min(in.channels, 2);
 
     assemblage::AssemblageDAC dac;
+    dac.setNewFilters(argc > 3 && !std::strcmp(argv[3], "new"));
     dac.prepare((double)in.rate);
     const int latency = dac.latencySamples();
     const size_t frames = in.data[0].size();

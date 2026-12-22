@@ -46,6 +46,17 @@ bool run(juce::AudioPluginFormatManager& formats, const juce::PluginDescription&
         }
         plugin->setProcessingPrecision(juce::AudioProcessor::doublePrecision);
     }
+    // The filter control must be there, and must survive a save and reload.
+    const auto findControl = [&]() -> juce::AudioProcessorParameter* {
+        for (auto* p : plugin->getParameters())
+            if (p->getName(64) == "New PMD-200 Filters") return p;
+        return nullptr;
+    };
+    auto* filters = findControl();
+    if (filters == nullptr || filters->getValue() > 0.5f) {
+        std::puts("FAIL: no filter control, or it does not start on the original filters");
+        return false;
+    }
     plugin->prepareToPlay(c.rate, c.block);
 
     juce::AudioBuffer<Sample> buffer(c.outputs, c.block);
@@ -64,6 +75,7 @@ bool run(juce::AudioPluginFormatManager& formats, const juce::PluginDescription&
             for (int ch = 0; ch < c.outputs; ++ch) buffer.setSample(ch, i, ch < c.inputs ? (Sample)x : (Sample)0);
             if (b >= blocks * 3 / 4) in += x * x;
         }
+        if (b == blocks / 3) filters->setValue(1.f); // the rest plays through the new filters
         const auto start = std::chrono::steady_clock::now();
         plugin->processBlock(buffer, midi);
         seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -77,12 +89,18 @@ bool run(juce::AudioPluginFormatManager& formats, const juce::PluginDescription&
                 if (juce::exactlyEqual(steps, std::floor(steps))) ++on24BitGrid;
             }
     }
+    juce::MemoryBlock state;
+    plugin->getStateInformation(state);
+    filters->setValue(0.f);
+    plugin->setStateInformation(state.getData(), (int)state.getSize());
+    const bool restored = filters->getValue() > 0.5f;
+    if (!restored) std::puts("FAIL: the filter control was not restored from the saved state");
     plugin->releaseResources();
 
     const double gain = 10.0 * std::log10(out / in + 1e-30);
     const double speed = (double)blocks * c.block / c.rate / seconds;
     const bool highResolution = on24BitGrid < samples / 2;
-    const bool ok = std::isfinite(gain) && std::fabs(gain) < 0.5 && highResolution;
+    const bool ok = std::isfinite(gain) && std::fabs(gain) < 0.5 && highResolution && restored;
     std::printf("%s  %6.0f Hz  block %4d  %d in %d out  %s%s%s  gain %+.2f dB  %s  %.1fx real time\n", ok ? "ok  " : "FAIL", c.rate,
                 c.block, c.inputs, c.outputs, c.sixteenBit ? "16-bit" : "float ", c.doublePrecision ? "  64-bit path" : "", c.restart ? "  restarted" : "", gain,
                 highResolution ? "beyond 24-bit" : "ROUNDED", speed);

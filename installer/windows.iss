@@ -1,10 +1,10 @@
 ; wavRely Assemblage DAC 3.1 Platinum - Windows installer (Inno Setup 6).
 ;
 ; Build from the repository root:
-;   iscc /DAppVersion=1.3.0 /DSourceDir=<folder with VST3, Standalone, docs> installer\windows.iss
+;   iscc /DAppVersion=1.3.1 /DSourceDir=<folder with VST3, Standalone, docs> installer\windows.iss
 
 #ifndef AppVersion
-  #define AppVersion "1.3.0"
+  #define AppVersion "1.3.1"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\dist\AssemblageDAC31-Windows-x64"

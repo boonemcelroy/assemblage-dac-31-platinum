@@ -1,6 +1,7 @@
 // Checks the PMD-200 model against the published figures it is built from:
 // the filter responses, and HDCD filter switching that is exact to the sample
-// and does not depend on the host's buffer size.
+// and does not depend on the host's buffer size. Also checks that changing
+// between the original and new filter sets is click-free.
 
 #include <algorithm>
 #include <cmath>
@@ -27,13 +28,17 @@ struct Rendered {
     std::vector<double> l, r;
 };
 
-Rendered run(double fs, const std::vector<double>& l, const std::vector<double>& r, int chunk) {
+Rendered run(double fs, const std::vector<double>& l, const std::vector<double>& r, int chunk,
+             bool newFilters = true, int toggleAt = -1) {
     auto pmd = std::make_unique<PMD200>();
+    pmd->setNewFilters(newFilters);
     pmd->prepare(fs);
     const int n = (int)l.size(), L = pmd->factor();
     Rendered out {std::vector<double>((size_t)(n * L)), std::vector<double>((size_t)(n * L))};
-    for (int i = 0; i < n; i += chunk)
+    for (int i = 0; i < n; i += chunk) {
+        if (toggleAt >= i && toggleAt < i + chunk) pmd->setNewFilters(!newFilters);
         pmd->process(&l[(size_t)i], &r[(size_t)i], std::min(chunk, n - i), &out.l[(size_t)(i * L)], &out.r[(size_t)(i * L)]);
+    }
     return out;
 }
 
@@ -152,6 +157,39 @@ int main() {
             }
     report(std::abs(first - 1047) <= 2, "transient filter starts at sample", first, "(1047)");
     report(std::abs(last - 3046) <= 2, "transient filter ends at sample", last, "(3046)");
+
+    // ---- Switching between the original and new filter sets ----
+    // Mid-stream on a 1 kHz tone, which both sets pass unchanged, any click
+    // would show as a difference from the unswitched output.
+    std::puts("Original and new filter sets");
+    for (double fs : {44100.0, 96000.0, 192000.0}) {
+        std::vector<double> x((size_t)(8 * 1024));
+        for (size_t i = 0; i < x.size(); ++i) x[i] = 0.5 * std::sin(2.0 * assemblage::kPi * 1000.0 * (double)i / fs);
+        const auto oldOut = run(fs, x, x, 256, false).l;
+        double click = 0.0;
+        for (bool start : {false, true}) {
+            const auto switched = run(fs, x, x, 256, start, 4096).l;
+            for (size_t i = oldOut.size() / 4; i < oldOut.size(); ++i) click = std::max(click, std::fabs(switched[i] - oldOut[i]));
+        }
+        const double clickDb = 20.0 * std::log10(click / 8388608.0 + 1e-20);
+        std::printf("%.0f Hz\n", fs);
+        report(clickDb < -110.0, "largest disturbance when switching", clickDb, "dBFS");
+    }
+    {
+        // A tone in the top octave shows that the switch does select a filter.
+        const double fs = 96000.0, f = 0.46 * fs;
+        std::vector<double> x(8192);
+        for (size_t i = 0; i < x.size(); ++i) x[i] = 0.5 * std::sin(2.0 * assemblage::kPi * f * (double)i / fs);
+        auto level = [](const std::vector<double>& y, size_t from) {
+            double e = 0.0;
+            for (size_t i = from; i < from + 4096; ++i) e += y[i] * y[i];
+            return 10.0 * std::log10(e);
+        };
+        const auto toNew = run(fs, x, x, 256, false, 4096).l, toOld = run(fs, x, x, 256, true, 4096).l;
+        const double down = level(toNew, 28000) - level(toNew, 8000), up = level(toOld, 28000) - level(toOld, 8000);
+        report(down < -5.0, "44.2 kHz level change, original to new", down, "dB");
+        report(std::fabs(up + down) < 0.01, "44.2 kHz level change, new to original", up, "dB");
+    }
 
     std::puts(allOk ? "PASS" : "FAIL");
     return allOk ? 0 : 1;

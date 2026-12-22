@@ -1,6 +1,6 @@
 # Assemblage DAC 3.1 Platinum: design notes
 
-This plugin emulates the Assemblage DAC 3.1 Platinum (The Parts Connection / Sonic Frontiers, about 2000 to 2001) one board and one component at a time. It has no user controls. The unit's front panel buttons (input, phase, mute) sit in their power-up state, and every other property is fixed. Every instance of the plugin is the same physical unit: resistor tolerances, PCM1704 ladder errors, noise and jitter all come from fixed seeds.
+This plugin emulates the Assemblage DAC 3.1 Platinum (The Parts Connection / Sonic Frontiers, about 2000 to 2001) one board and one component at a time. Its one control, on the panel's PHASE button, compares the original and new PMD-200 filters. Everything else is fixed, and the other front panel buttons sit in their power-up state. Every instance of the plugin is the same physical unit: resistor tolerances, PCM1704 ladder errors, noise and jitter all come from fixed seeds.
 
 ## What the real unit contains
 
@@ -43,6 +43,8 @@ Every named Platinum part is modeled individually. For each one, [COMPONENTS.md]
 
 ## PMD-200 filters
 
+Two filter sets are built in, and the panel's PHASE button switches between them with a 10 ms crossfade. The original set (the default) is the one used up to 1.2.0, sample for sample: the sharp filter at every rate, plus a transient filter that is 1.1 dB down at 20 kHz but only 16 dB down at 22.05 kHz. The new set is:
+
 | Rate | Filter | Basis |
 |---|---|---|
 | 44.1 / 48 kHz | ±0.0001 dB to 20 kHz, >120 dB stopband, 83.9-sample delay | PMD-100 data sheet |
@@ -50,7 +52,7 @@ Every named Platinum part is modeled individually. For each one, [COMPONENTS.md]
 | 88.2 / 96 kHz | −3 dB at 0.441 fs, −132 dB from 0.538 fs, 31-sample delay | PCM1732 data sheet, a Burr-Brown chip with Pacific Microsonics' decoder; no PMD-200 figure was found |
 | 176.4 / 192 kHz | Sharp filter, 83.8-sample delay | Assumption; nothing is published |
 
-All filters are padded to one length, so the plugin's latency stays 183 samples and filters can be exchanged with a plain switch, as the paper describes. The switch happens per channel, on the sample that completes the hidden-code command. `tools/pmd200_test.cpp` checks all of this and CI runs it.
+All filters are padded to one length, so the plugin's latency stays 183 samples. In the new set the transient filter comes in with a plain switch, as the paper describes. That happens per channel, on the sample that completes the hidden-code command. `tools/pmd200_test.cpp` checks all of this and CI runs it.
 
 Sources: [PMD-100 data sheet](https://tech.juaneda.com/download/PMD100.pdf), [HDCD paper](https://tech.juaneda.com/download/hdcd.pdf), [PCM1732 data sheet](https://tech.juaneda.com/download/PCM1732.pdf).
 

@@ -7,6 +7,7 @@ from make_artwork.js. Writes:
   faceplate.png   the panel as it looks powered up: XLR input and power lit
   led_lock.png    transparent overlays holding the lit LED and its glow,
   led_hdcd.png    drawn over the faceplate by the plugin
+  led_phase.png
   faceplate.blend the scene, for editing in Blender
 
 One Blender unit is 100 faceplate units; the plate is 1800 x 376 units.
@@ -286,11 +287,12 @@ def main():
     bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(out("faceplate.blend")))
 
-    light_led("lock", GREEN, 0.9)
-    light_led("hdcd", GREEN, 0.9)
+    overlays = ("lock", "hdcd", "phase")
+    for name in overlays:
+        light_led(name, GREEN, 0.9)
     render(out("lit.png"), args.width, args.samples)
-    cut_overlay(out("lit.png"), LEDS["lock"], out("led_lock.png"), args.width)
-    cut_overlay(out("lit.png"), LEDS["hdcd"], out("led_hdcd.png"), args.width)
+    for name in overlays:
+        cut_overlay(out("lit.png"), LEDS[name], out(f"led_{name}.png"), args.width)
     os.remove(out("lit.png"))
 
 

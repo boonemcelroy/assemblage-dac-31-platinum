@@ -12,7 +12,11 @@
 //      peak-extended material, and non-HDCD material is attenuated by the
 //      same 6 dB so both play at matched loudness.
 //   3. 8x oversampling reconstruction filter (4x at 88.2/96 kHz, 2x at
-//      176.4/192 kHz), linear phase.
+//      176.4/192 kHz), linear phase. Two filter sets are built in and can be
+//      switched while audio plays (setNewFilters). The original set is the
+//      one used up to version 1.2.0, kept exactly as it was: one sharp filter
+//      at every rate, and an estimated transient filter that is faded in over
+//      10 ms. The new set:
 //      44.1/48 kHz: +/-0.0001 dB passband to 0.4535 fs, >120 dB stopband,
 //      83-sample group delay (PMD-100 data sheet).
 //      88.2/96 kHz: a gentler filter with far less ringing. No PMD-200 figure
@@ -77,18 +81,21 @@ public:
             normalLength_ = 168 * L_ - 1;
             const auto sharp = designKaiserLowpass(normalLength_, 0.5 * (0.4535 + 0.5) / (double)L_, kaiserBeta(120.0));
 
+            const auto oldTransient = centred(designKaiserLowpass(48 * L_ - 1, 0.5 * (0.41 + 0.5465) / (double)L_, kaiserBeta(100.0)));
+
             std::vector<double> main = sharp, transient = sharp;
             if (L_ == 8)
                 transient = centred(designKaiserLowpass(113 * L_ - 1, 0.4652 / (double)L_, kaiserBeta(120.0)));
             else if (L_ == 4)
                 main = transient = centred(designKaiserLowpass(62 * L_ + 1, 0.4512 / (double)L_, kaiserBeta(132.0)));
-            filter_[0].setup(main, transient, L_);
-            filter_[1].setup(main, transient, L_);
+            for (auto& f : filter_) f.setup({sharp, oldTransient, main, transient}, L_);
         } else {
             normalLength_ = 1;
             std::vector<double> unit {1.0};
-            for (int c = 0; c < 2; ++c) filter_[c].setup(unit, unit, 1);
+            for (auto& f : filter_) f.setup({unit, unit, unit, unit}, 1);
         }
+
+        fadeStep_ = 1.0 / (0.010 * fs * L_); // 10 ms crossfades
 
         intBuf_.assign((size_t)(2 * kMaxChunk), 0);
         decoded_[0].assign((size_t)kMaxChunk, 0.0);
@@ -97,6 +104,7 @@ public:
         transient_[1].assign((size_t)kMaxChunk, 0);
         scratchA_.assign((size_t)L_, 0.0);
         scratchB_.assign((size_t)L_, 0.0);
+        scratchNew_.assign((size_t)L_, 0.0);
         reset();
     }
 
@@ -106,7 +114,14 @@ public:
             filter_[c].reset();
         }
         hdcdActive_ = false;
+        oldTransientMix_ = 0.0;
+        newMix_ = newFilters_ ? 1.0 : 0.0;
     }
+
+    // Chooses the filter set. While audio runs the change is a 10 ms
+    // crossfade; both sets have the same delay and gain, so it is click-free.
+    void setNewFilters(bool on) { newFilters_ = on; }
+    bool newFilters() const { return newFilters_; }
 
     int factor() const { return L_; }
     int groupDelayHighRate() const { return (normalLength_ - 1) / 2; }
@@ -159,15 +174,42 @@ public:
             }
         }
 
+        // The original set fades its transient filter in and out, and reads the
+        // hidden code once per chunk, from the left channel.
+        const double oldTransientTarget = hdcdActive_ && (hdcd_.channel[0].control & 32) ? 1.0 : 0.0;
+        const double newTarget = newFilters_ ? 1.0 : 0.0;
+
         // ---- 3/4/5: oversampling filter, headroom, output words ----
         double* words[2] = {wordL, wordR};
         for (int i = 0; i < n; ++i) {
+            const bool needOld = newMix_ < 1.0 || newTarget < 1.0;
+            const bool needNew = newMix_ > 0.0 || newTarget > 0.0;
+            const bool needOldTransient = oldTransientMix_ > 0.0 || oldTransientTarget > 0.0;
+            double oldTransientMix = oldTransientMix_, newMix = newMix_;
             for (int c = 0; c < 2; ++c) {
-                const bool transient = transient_[c][(size_t)i] != 0;
-                filter_[c].process(decoded_[c][(size_t)i], scratchA_.data(), transient ? scratchB_.data() : nullptr);
-                const std::vector<double>& y = transient ? scratchB_ : scratchA_;
-                for (int p = 0; p < L_; ++p) words[c][i * L_ + p] = toWord(y[(size_t)p] * kHeadroom);
+                filter_[c].push(decoded_[c][(size_t)i]);
+                if (needOld) {
+                    filter_[c].compute(kOldMain, scratchA_.data());
+                    if (needOldTransient) filter_[c].compute(kOldTransient, scratchB_.data());
+                }
+                if (needNew) filter_[c].compute(transient_[c][(size_t)i] ? kNewTransient : kNewMain, scratchNew_.data());
+
+                oldTransientMix = oldTransientMix_;
+                newMix = newMix_;
+                for (int p = 0; p < L_; ++p) {
+                    oldTransientMix = approach(oldTransientMix, oldTransientTarget);
+                    newMix = approach(newMix, newTarget);
+                    double y = 0.0;
+                    if (needOld) {
+                        y = scratchA_[(size_t)p];
+                        if (needOldTransient) y = y * (1.0 - oldTransientMix) + scratchB_[(size_t)p] * oldTransientMix;
+                    }
+                    if (needNew) y = needOld ? y * (1.0 - newMix) + scratchNew_[(size_t)p] * newMix : scratchNew_[(size_t)p];
+                    words[c][i * L_ + p] = toWord(y * kHeadroom);
+                }
             }
+            oldTransientMix_ = oldTransientMix;
+            newMix_ = newMix;
         }
     }
 
@@ -176,6 +218,13 @@ private:
     // rounded: the fraction below the last bit travels on to the PCM1704s.
     static double toWord(double y) { return std::clamp(y * 8388608.0, -8388608.0, kMaxWord); }
     static constexpr double kMaxWord = 8388608.0 - 1.0 / 1048576.0;
+
+    // Filter banks, in the order prepare() sets them up.
+    enum : size_t { kOldMain, kOldTransient, kNewMain, kNewTransient };
+
+    double approach(double value, double target) const {
+        return value < target ? std::min(target, value + fadeStep_) : std::max(target, value - fadeStep_);
+    }
 
     // Zero-pads a shorter prototype to the common length, keeping its centre.
     std::vector<double> centred(const std::vector<double>& h) const {
@@ -187,13 +236,17 @@ private:
     double fs_ = 44100.0;
     int L_ = 8;
     int normalLength_ = 1;
-    PolyphaseInterpolator filter_[2]; // bank A: main filter, bank B: HDCD transient filter
+    PolyphaseInterpolator filter_[2];
+    bool newFilters_ = false;
+    double newMix_ = 0.0;          // 0 = original filters, 1 = new filters
+    double oldTransientMix_ = 0.0; // the original set's transient filter
+    double fadeStep_ = 0.0;
     hdcd_state_stereo hdcd_ {};
     bool hdcdActive_ = false;
     std::vector<int> intBuf_;
     std::vector<double> decoded_[2];
-    std::vector<uint8_t> transient_[2]; // per sample: use the transient filter
-    std::vector<double> scratchA_, scratchB_;
+    std::vector<uint8_t> transient_[2]; // per sample: use the new transient filter
+    std::vector<double> scratchA_, scratchB_, scratchNew_;
 };
 
 } // namespace assemblage

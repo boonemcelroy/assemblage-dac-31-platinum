@@ -48,11 +48,13 @@ juce_add_plugin(AssemblageDAC31
   VST3_CATEGORIES Fx Tools
   AU_MAIN_TYPE kAudioUnitType_Effect)
 
-# Front-panel images, rendered in Blender (see art/).
+# Front-panel images, rendered in Blender (see art/), and the caption font.
 juce_add_binary_data(AssemblageArt SOURCES
   ${PROJECT_SOURCE_DIR}/art/panel/faceplate.png
   ${PROJECT_SOURCE_DIR}/art/panel/led_lock.png
-  ${PROJECT_SOURCE_DIR}/art/panel/led_hdcd.png)
+  ${PROJECT_SOURCE_DIR}/art/panel/led_hdcd.png
+  ${PROJECT_SOURCE_DIR}/art/panel/led_phase.png
+  ${PROJECT_SOURCE_DIR}/art/fonts/Cabin.ttf)
 
 target_sources(AssemblageDAC31 PRIVATE
   src/plugin/PluginProcessor.cpp
