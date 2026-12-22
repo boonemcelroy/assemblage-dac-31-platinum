@@ -38,6 +38,14 @@ int main() {
             return 1;
         }
     }
+    // The mains simulation must give the same supply on every platform.
+    const double expected = 0.149337;
+    const double ripple = assemblage::PowerSupply::rawRipplePeakToPeak();
+    std::printf("reservoir ripple %.6f V p-p\n", ripple);
+    if (std::fabs(ripple - expected) > 0.01 * expected) {
+        std::puts("FAIL: power-supply simulation differs from the reference");
+        return 1;
+    }
     std::puts("PASS");
     return 0;
 }

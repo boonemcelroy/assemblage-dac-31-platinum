@@ -13,7 +13,7 @@ The plugin models the PMD-200 HDCD decoder and 8x filter, four hand-selected PCM
 ## Install
 
 * **macOS:** copy `wavRely Assemblage DAC 3.1 Platinum.vst3` to `~/Library/Audio/Plug-Ins/VST3/` and the `.component` to `~/Library/Audio/Plug-Ins/Components/`. The builds are unsigned, so run `xattr -dr com.apple.quarantine <file>` on each one once.
-* **Windows:** copy the `.vst3` folder to `C:\Program Files\Common Files\VST3\`.
+* **Windows:** run the `Setup.exe`. It installs the VST3 to `C:\Program Files\Common Files\VST3\` and, optionally, the standalone app. The installer is unsigned, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**. From the zip instead, copy the `.vst3` folder to that same location yourself.
 * **Linux:** copy the `.vst3` to `~/.vst3/` and the `.lv2` to `~/.lv2/`.
 
 ## Build

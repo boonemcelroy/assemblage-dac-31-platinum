@@ -1,6 +1,7 @@
 name: Build plugin
 
 on:
+  push:
   workflow_dispatch:
 
 permissions:
@@ -8,6 +9,7 @@ permissions:
 
 env:
   PRODUCT: wavRely Assemblage DAC 3.1 Platinum
+  VERSION: 1.0.0
 
 jobs:
   build:
@@ -46,6 +48,10 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
 
+      - name: DSP smoke test
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then build/Release/smoke_test.exe; else build/smoke_test; fi
+
       - name: Collect
         run: |
           out="dist/AssemblageDAC31-${{ matrix.name }}"
@@ -54,7 +60,10 @@ jobs:
             src="build/AssemblageDAC31_artefacts/Release/$format"
             if [ -d "$src" ]; then cp -R "$src" "$out/"; fi
           done
+          # MSVC leaves import libraries next to the plugin; they are not for users.
+          rm -f "$out"/*/*.lib "$out"/*/*.exp "$out"/*/*.pdb
           cp README.md docs/DESIGN.md docs/COMPONENTS.md "$out/"
+          cp third_party/libhdcd/LICENSE "$out/libhdcd-LICENSE.txt"
           find dist -maxdepth 4
 
       - name: Sign ad hoc and check architectures (macOS)
@@ -84,17 +93,41 @@ jobs:
           pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process \
             --validate "$PWD/dist/AssemblageDAC31-${{ matrix.name }}/VST3/$PRODUCT.vst3"
 
-      - name: Validate VST3 (Windows)
+      - name: Build installer (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" `
+            "/DSourceDir=$PWD\dist\AssemblageDAC31-${{ matrix.name }}" "/DOutputDir=$PWD\dist" installer\windows.iss
+          exit $LASTEXITCODE
+
+      - name: Install, validate the installed VST3, uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $quiet = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          $plugin = "$env:CommonProgramFiles\VST3\$env:PRODUCT.vst3"
+          $app = "$env:ProgramFiles\wavRely\Assemblage DAC 3.1 Platinum"
+
+          $setup = (Get-ChildItem dist\*-Setup.exe).FullName
+          $run = Start-Process $setup -Wait -PassThru -ArgumentList $quiet
+          if ($run.ExitCode -ne 0) { throw "installer exited with $($run.ExitCode)" }
+          foreach ($path in "$plugin\Contents\x86_64-win\$env:PRODUCT.vst3", "$app\$env:PRODUCT.exe") {
+            if (-not (Test-Path $path)) { throw "not installed: $path" }
+          }
+
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pluginval
-          $plugin = "$PWD\dist\AssemblageDAC31-${{ matrix.name }}\VST3\$env:PRODUCT.vst3"
           $run = Start-Process pluginval\pluginval.exe -Wait -PassThru -NoNewWindow -RedirectStandardOutput pluginval.log `
             -ArgumentList "--strictness-level 5 --validate-in-process --validate `"$plugin`""
           Get-Content pluginval.log
-          exit $run.ExitCode
+          if ($run.ExitCode -ne 0) { throw "pluginval exited with $($run.ExitCode)" }
+
+          $run = Start-Process "$app\unins000.exe" -Wait -PassThru -ArgumentList $quiet
+          if ($run.ExitCode -ne 0) { throw "uninstaller exited with $($run.ExitCode)" }
+          if (Test-Path $plugin) { throw "uninstall left $plugin behind" }
+          "Installed, validated and uninstalled cleanly."
 
       # Archive before uploading: upload-artifact drops the executable bit,
       # which would leave the Mac bundles unable to load.
@@ -111,7 +144,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: AssemblageDAC31-${{ matrix.name }}
-          path: dist/AssemblageDAC31-${{ matrix.name }}.zip
+          path: |
+            dist/*.zip
+            dist/*-Setup.exe
           if-no-files-found: error
 
   # Attach the packages to a draft release. Drafts are visible only to people
@@ -134,7 +169,7 @@ jobs:
 
       - name: Create draft release
         run: |
-          gh release create "build-${{ github.run_number }}" packages/*.zip --draft \
+          gh release create "build-${{ github.run_number }}" packages/* --draft \
             --target "$GITHUB_SHA" \
             --title "wavRely Assemblage DAC 3.1 Platinum, build ${{ github.run_number }}" \
             --notes "Automated build of $GITHUB_SHA. See README.md in each package for install steps."

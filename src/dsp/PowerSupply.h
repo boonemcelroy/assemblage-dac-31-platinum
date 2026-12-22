@@ -38,6 +38,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <cstdint>
 #include <mutex>
 #include <vector>
 
@@ -104,7 +105,8 @@ public:
     static std::vector<double> run(const RectifierParams& p, double& dcOut) {
         const double dt = 20e-9;
         const double period = 1.0 / p.mainsHz;
-        const long stepsPerPeriod = (long)std::llround(period / dt);
+        // 64-bit: k * kBins below exceeds 32 bits, and long is 32-bit on Windows.
+        const int64_t stepsPerPeriod = (int64_t)std::llround(period / dt);
         const double vpk = p.secondaryVrms * std::sqrt(2.0);
         const double w = 2.0 * kPi * p.mainsHz;
         const double C = p.reservoir.capacitance;
@@ -125,7 +127,7 @@ public:
         std::vector<int> counts(kBins, 0);
         const int settlePeriods = 6;
 
-        for (long n = 0; n < stepsPerPeriod * (settlePeriods + 1); ++n) {
+        for (int64_t n = 0; n < stepsPerPeriod * (settlePeriods + 1); ++n) {
             const double t = (double)(n + 1) * dt;
             const double th = w * t;
             // flat-topped mains: the 3rd harmonic in this phase lowers the crest
@@ -186,7 +188,7 @@ public:
             vc = vcN;
 
             if (n >= stepsPerPeriod * settlePeriods) {
-                const long k = n - stepsPerPeriod * settlePeriods;
+                const int64_t k = n - stepsPerPeriod * settlePeriods;
                 const int bin = (int)((k * kBins) / stepsPerPeriod);
                 bins[(size_t)bin] += vc + esr * icap;
                 counts[(size_t)bin] += 1;
