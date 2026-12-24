@@ -62,6 +62,14 @@ public:
     // thread as process().
     void setNewFilters(bool on) { pmd_.setNewFilters(on); }
 
+    // Background noise of the unit: hiss of the converters, op amps, resistors
+    // and regulators, and mains hum. On (the default) is the real unit. Off
+    // leaves everything else as it is: filters, converter and op-amp
+    // distortion, rail sag and clock jitter. Changes fade over 10 ms. Call it
+    // from the same thread as process().
+    void setNoise(bool on) { noiseOn_ = on; }
+    bool noise() const { return noiseOn_; }
+
     bool hdcdActive() const { return pmd_.hdcdActive(); }
     int oversampling() const { return L_; }
 
@@ -73,6 +81,7 @@ public:
 
 private:
     void selectChips();
+    void applyNoiseLevel(double level);
     template <typename Sample>
     void processBlock(Sample* const* channels, int numChannels, int numSamples);
     void processChunk(const double* inL, const double* inR, double* outL, double* outR, int n);
@@ -82,6 +91,8 @@ private:
     int L_ = 8;
     int latency_ = 0;
     double outScale_ = 1.0;
+    bool noiseOn_ = true;
+    double noiseLevel_ = 1.0, noiseStep_ = 1.0;
 
     PMD200 pmd_;
     PCM1704 dac_[2][2]; // [channel][leg]

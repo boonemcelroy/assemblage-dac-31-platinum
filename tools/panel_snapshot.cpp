@@ -1,8 +1,8 @@
 // Saves the plugin's front panel as PNG files, without a host or a screen:
 //   panel_snapshot <output folder>
 // Writes panel-idle.png and panel-playing.png (LOCK lit) at normal size and
-// panel-playing@2x.png as a high-DPI screen shows it, the last one also with
-// the new filters on, set by clicking the panel's button.
+// panel-playing@2x.png as a high-DPI screen shows it, and that also with
+// the new filters on and then the noise off, set through the panel's buttons.
 
 #include <iostream>
 
@@ -49,22 +49,30 @@ int main(int argc, char** argv) {
     ok = save(processor, folder.getChildFile("panel-playing.png"), 1.f) && ok;
     ok = save(processor, folder.getChildFile("panel-playing@2x.png"), 2.f) && ok;
 
-    // Press the filter button the way a user does, and check it reached the
-    // parameter and survives a save and reload.
+    // Press each button the way a user does, and check it reached its own
+    // parameter only and survives a save and reload.
     std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
     editor->setVisible(true);
-    auto* button = dynamic_cast<juce::Button*>(editor->getComponentAt(325, 167));
-    if (button == nullptr) {
-        std::cout << "FAILED no button at the PHASE position\n";
-        return 1;
-    }
-    button->setToggleState(!button->getToggleState(), juce::sendNotificationSync);
-    juce::MemoryBlock state;
-    processor.getStateInformation(state);
-    AssemblageProcessor reloaded;
-    reloaded.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
-    const bool works = processor.newFiltersParameter().get() && reloaded.newFiltersParameter().get();
-    std::cout << (works ? "ok" : "FAILED") << " button, parameter and saved state\n";
-    ok = save(processor, folder.getChildFile("panel-new-filters@2x.png"), 2.f) && ok && works;
+    const auto press = [&](const char* name, int x, int y, bool newFilters, bool noise) {
+        auto* button = dynamic_cast<juce::Button*>(editor->getComponentAt(x, y));
+        if (button == nullptr) {
+            std::cout << "FAILED no button at the " << name << " position\n";
+            return false;
+        }
+        button->setToggleState(!button->getToggleState(), juce::sendNotificationSync);
+        juce::MemoryBlock state;
+        processor.getStateInformation(state);
+        AssemblageProcessor reloaded;
+        reloaded.setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+        bool works = true;
+        for (auto* p : {&processor, &reloaded})
+            works = works && p->newFiltersParameter().get() == newFilters && p->noiseParameter().get() == noise;
+        std::cout << (works ? "ok " : "FAILED ") << name << " button, parameter and saved state\n";
+        return works;
+    };
+    ok = press("PHASE", 325, 167, true, true) && ok;
+    ok = save(processor, folder.getChildFile("panel-new-filters@2x.png"), 2.f) && ok;
+    ok = press("MUTE", 811, 167, true, false) && ok;
+    ok = save(processor, folder.getChildFile("panel-noise-off@2x.png"), 2.f) && ok;
     return ok ? 0 : 1;
 }

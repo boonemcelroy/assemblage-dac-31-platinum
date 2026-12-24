@@ -75,11 +75,24 @@ void AssemblageDAC::selectChips() {
     chipsSelected_ = true;
 }
 
+// The random sources keep running while silenced, so turning the noise back on
+// continues them, and with the noise on the output is unaffected by the control.
+void AssemblageDAC::applyNoiseLevel(double level) {
+    noiseLevel_ = level;
+    for (int ch = 0; ch < 2; ++ch)
+        for (int l = 0; l < 2; ++l) {
+            dac_[ch][l].setNoiseLevel(level);
+            leg_[ch][l].setNoiseLevel(level);
+        }
+    psu_.setNoiseLevel(level);
+}
+
 void AssemblageDAC::prepare(double sampleRate) {
     fs_ = sampleRate > 0.0 ? sampleRate : 44100.0;
     pmd_.prepare(fs_);
     L_ = pmd_.factor();
     convRate_ = fs_ * (double)L_;
+    noiseStep_ = 1.0 / (0.010 * fs_);
 
     if (!chipsSelected_) selectChips();
 
@@ -142,6 +155,7 @@ void AssemblageDAC::reset() {
     }
     clock_.reset();
     psu_.reset();
+    applyNoiseLevel(noiseOn_ ? 1.0 : 0.0);
 
     // Let the DC servos and filters settle on silence (the real unit mutes
     // its outputs with relays while it locks), so there is no start-up thump.
@@ -197,7 +211,11 @@ void AssemblageDAC::processChunk(const double* inL, const double* inR, double* o
     auto word = [](double x) {
         return (int32_t)std::clamp(std::lround(x * 8388608.0), -8388608L, 8388607L);
     };
+    const double noiseTarget = noiseOn_ ? 1.0 : 0.0;
     for (int i = 0; i < n; ++i) {
+        if (noiseLevel_ != noiseTarget)
+            applyNoiseLevel(noiseOn_ ? std::min(1.0, noiseLevel_ + noiseStep_) : std::max(0.0, noiseLevel_ - noiseStep_));
+
         // The words on the S/PDIF link set this frame's data-correlated jitter.
         clock_.frame(word(inL[i]), word(inR[i]));
 

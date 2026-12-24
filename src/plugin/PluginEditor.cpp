@@ -1,5 +1,5 @@
 // Assemblage DAC 3.1 Platinum emulation
-// PluginEditor.cpp - front panel drawing, status lights and the filter button.
+// PluginEditor.cpp - front panel drawing, status lights and the two working buttons.
 
 #include "PluginEditor.h"
 
@@ -15,12 +15,15 @@ constexpr float kPixelsPerUnit = static_cast<float>(kWidth) / kPlateWidth;
 constexpr juce::Point<float> kLockCentre {1479.f, 268.f};
 constexpr juce::Point<float> kHdcdCentre {1567.f, 269.f};
 constexpr juce::Point<float> kPhaseCentre {595.f, 268.f};
+constexpr juce::Point<float> kMuteCentre {1231.f, 268.f};
 constexpr juce::Point<float> kFilterButtonCentre {523.f, 268.f};
+constexpr juce::Point<float> kNoiseButtonCentre {1303.f, 269.f};
 constexpr float kButtonCapRadius = 18.f;
 constexpr float kButtonClickRadius = 26.f; // a little beyond the hole, easier to hit
 
-// Caption under the filter button, in the panel's own lettering.
-constexpr juce::Point<float> kCaptionCentre {559.f, 318.f};
+// Captions under the buttons that work, in the panel's own lettering.
+constexpr juce::Point<float> kFilterCaptionCentre {559.f, 318.f};
+constexpr juce::Point<float> kNoiseCaptionCentre {1267.f, 318.f};
 constexpr float kCaptionHeight = 17.f;
 }  // namespace
 
@@ -47,36 +50,49 @@ AssemblageEditor::AssemblageEditor(AssemblageProcessor& p)
       lockLed_(juce::ImageCache::getFromMemory(BinaryData::led_lock_png, BinaryData::led_lock_pngSize)),
       hdcdLed_(juce::ImageCache::getFromMemory(BinaryData::led_hdcd_png, BinaryData::led_hdcd_pngSize)),
       phaseLed_(juce::ImageCache::getFromMemory(BinaryData::led_phase_png, BinaryData::led_phase_pngSize)),
+      muteLed_(juce::ImageCache::getFromMemory(BinaryData::led_mute_png, BinaryData::led_mute_pngSize)),
       captionFont_(juce::FontOptions(juce::Typeface::createSystemTypefaceFor(BinaryData::Cabin_ttf, BinaryData::Cabin_ttfSize))
                        .withHeight(kCaptionHeight * kPixelsPerUnit)),
       filterButton_("PMD-200 filters", kButtonCapRadius * kPixelsPerUnit),
+      noiseButton_("Noise", kButtonCapRadius * kPixelsPerUnit),
       filterAttachment_(p.newFiltersParameter(), filterButton_),
+      noiseAttachment_(p.noiseParameter(), noiseButton_),
       lock_(p.lockLed()),
       hdcd_(p.hdcdLed()),
-      newFilters_(p.newFiltersParameter().get()) {
+      newFilters_(p.newFiltersParameter().get()),
+      noise_(p.noiseParameter().get()) {
     setOpaque(true);
     captionFont_.setExtraKerningFactor(0.08f);
     filterButton_.setTooltip("Switches the PMD-200 filters. Light on: new filters. Light off: the original filters.");
+    noiseButton_.setTooltip("Turns the unit's background noise on or off. Light on: noise muted. The rest of the sound stays the same.");
     addAndMakeVisible(filterButton_);
+    addAndMakeVisible(noiseButton_);
     filterAttachment_.sendInitialUpdate();
+    noiseAttachment_.sendInitialUpdate();
     setSize(kWidth, kHeight);
     startTimerHz(30);
 }
 
 void AssemblageEditor::resized() {
-    const auto centre = kFilterButtonCentre * kPixelsPerUnit;
+    placeButton(filterButton_, kFilterButtonCentre);
+    placeButton(noiseButton_, kNoiseButtonCentre);
+}
+
+void AssemblageEditor::placeButton(PanelButton& button, juce::Point<float> centre) {
     const float diameter = 2.f * kButtonClickRadius * kPixelsPerUnit;
-    filterButton_.setBounds(juce::Rectangle<float>(diameter, diameter).withCentre(centre).toNearestInt());
+    button.setBounds(juce::Rectangle<float>(diameter, diameter).withCentre(centre * kPixelsPerUnit).toNearestInt());
 }
 
 void AssemblageEditor::timerCallback() {
     const bool lock = processor_.lockLed();
     const bool hdcd = processor_.hdcdLed();
     const bool newFilters = processor_.newFiltersParameter().get();
-    if (lock != lock_ || hdcd != hdcd_ || newFilters != newFilters_) {
+    const bool noise = processor_.noiseParameter().get();
+    if (lock != lock_ || hdcd != hdcd_ || newFilters != newFilters_ || noise != noise_) {
         lock_ = lock;
         hdcd_ = hdcd;
         newFilters_ = newFilters;
+        noise_ = noise;
         repaint();
     }
 }
@@ -92,6 +108,12 @@ void AssemblageEditor::drawLitLed(juce::Graphics& g, const juce::Image& overlay,
                                         .scaled(scale));
 }
 
+void AssemblageEditor::drawCaption(juce::Graphics& g, const juce::String& text, juce::Point<float> centre) const {
+    g.setFont(captionFont_);
+    g.setColour(juce::Colour(0xffdededb));
+    g.drawText(text, juce::Rectangle<float>(200.f, 24.f).withCentre(centre * kPixelsPerUnit), juce::Justification::centred, false);
+}
+
 void AssemblageEditor::paint(juce::Graphics& g) {
     g.fillAll(juce::Colours::black);
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
@@ -99,9 +121,8 @@ void AssemblageEditor::paint(juce::Graphics& g) {
     if (lock_) drawLitLed(g, lockLed_, kLockCentre);
     if (hdcd_) drawLitLed(g, hdcdLed_, kHdcdCentre);
     if (newFilters_) drawLitLed(g, phaseLed_, kPhaseCentre);
+    if (!noise_) drawLitLed(g, muteLed_, kMuteCentre);
 
-    g.setFont(captionFont_);
-    g.setColour(juce::Colour(0xffdededb));
-    g.drawText(newFilters_ ? "FILTERS: NEW" : "FILTERS: OLD",
-               juce::Rectangle<float>(200.f, 24.f).withCentre(kCaptionCentre * kPixelsPerUnit), juce::Justification::centred, false);
+    drawCaption(g, newFilters_ ? "FILTERS: NEW" : "FILTERS: OLD", kFilterCaptionCentre);
+    drawCaption(g, noise_ ? "NOISE: ON" : "NOISE: OFF", kNoiseCaptionCentre);
 }

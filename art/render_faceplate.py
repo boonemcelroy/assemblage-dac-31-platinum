@@ -8,6 +8,7 @@ from make_artwork.js. Writes:
   led_lock.png    transparent overlays holding the lit LED and its glow,
   led_hdcd.png    drawn over the faceplate by the plugin
   led_phase.png
+  led_mute.png
   faceplate.blend the scene, for editing in Blender
 
 One Blender unit is 100 faceplate units; the plate is 1800 x 376 units.
@@ -287,7 +288,7 @@ def main():
     bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(out("faceplate.blend")))
 
-    overlays = ("lock", "hdcd", "phase")
+    overlays = ("lock", "hdcd", "phase", "mute")
     for name in overlays:
         light_led(name, GREEN, 0.9)
     render(out("lit.png"), args.width, args.samples)

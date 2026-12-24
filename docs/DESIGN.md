@@ -1,6 +1,6 @@
 # Assemblage DAC 3.1 Platinum: design notes
 
-This plugin emulates the Assemblage DAC 3.1 Platinum (The Parts Connection / Sonic Frontiers, about 2000 to 2001) one board and one component at a time. Its one control, on the panel's PHASE button, compares the original and new PMD-200 filters. Everything else is fixed, and the other front panel buttons sit in their power-up state. Every instance of the plugin is the same physical unit: resistor tolerances, PCM1704 ladder errors, noise and jitter all come from fixed seeds.
+This plugin emulates the Assemblage DAC 3.1 Platinum (The Parts Connection / Sonic Frontiers, about 2000 to 2001) one board and one component at a time. It has two controls: the panel's PHASE button compares the original and new PMD-200 filters, and the MUTE button turns the background noise on or off. Everything else is fixed, and the other front panel buttons sit in their power-up state. Every instance of the plugin is the same physical unit: resistor tolerances, PCM1704 ladder errors, noise and jitter all come from fixed seeds.
 
 ## What the real unit contains
 
@@ -41,6 +41,10 @@ Every named Platinum part is modeled individually. For each one, [COMPONENTS.md]
 6. **Power supply** (`PowerSupply.h`). Simulated from the mains: transformer, HEXFRED bridge with reverse recovery, 6,800 µF reservoirs, LT1086/LT1033, and the Black Gate + OS-CON rail network. The output stages' signal current sags the rails through the network's impedance.
 7. **Balanced output and return to the host rate.** Pin 2 minus pin 3, a >140 dB linear-phase decimator, and 183 samples of reported latency. A 0 dBFS non-HDCD signal comes out at 0 dBFS. Peak-extended HDCD can reach +6 dBFS.
 
+## Noise control
+
+With the noise on (the default) the output is sample for sample what it was before the control existed. Off silences every additive source: PCM1704 output and reference noise, OPA627 voltage noise, Johnson and Caddock excess noise, regulator noise, and mains ripple. Rail sag caused by the signal, all distortion and glitches, and clock jitter stay, because they are how the unit responds to music and vanish without it. The random generators keep running while silenced, and the level fades over 10 ms. `tools/noise_test.cpp` checks that what the control removes from music is the noise alone, and CI runs it.
+
 ## PMD-200 filters
 
 Two filter sets are built in, and the panel's PHASE button switches between them with a 10 ms crossfade. The original set (the default) is the one used up to 1.2.0, sample for sample: the sharp filter at every rate, plus a transient filter that is 1.1 dB down at 20 kHz but only 16 dB down at 22.05 kHz. The new set is:
@@ -65,7 +69,7 @@ This is the one deliberate departure from the hardware. The real unit accepts at
 - Only exact 16-bit input goes through the HDCD decoder, whose output is 32-bit. Other material bypasses it.
 - `tools/precision_test.cpp` checks that a tone at the last bit of 32-bit audio passes at the right level. CI runs it on every build.
 
-The modelled analog noise (-112 dB) and chip distortion are still there, because they are part of the unit's sound. The output is therefore not sample-identical to the input.
+The modelled analog noise (-112 dB) and chip distortion are still there, because they are part of the unit's sound. The noise can be turned off (see Noise control). The output is therefore not sample-identical to the input.
 
 ## Measured performance of the emulation (`tools/measure.py`)
 

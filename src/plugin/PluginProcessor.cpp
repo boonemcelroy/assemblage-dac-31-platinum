@@ -8,12 +8,15 @@ AssemblageProcessor::AssemblageProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      newFilters_(new juce::AudioParameterBool({"newFilters", 1}, "New PMD-200 Filters", false)) {
+      newFilters_(new juce::AudioParameterBool({"newFilters", 1}, "New PMD-200 Filters", false)),
+      noise_(new juce::AudioParameterBool({"noise", 1}, "Noise", true)) {
     addParameter(newFilters_);
+    addParameter(noise_);
 }
 
 void AssemblageProcessor::prepareToPlay(double sampleRate, int) {
     dac_.setNewFilters(newFilters_->get());
+    dac_.setNoise(noise_->get());
     dac_.prepare(sampleRate);
     setLatencySamples(dac_.latencySamples());
     rate_.store(sampleRate);
@@ -53,6 +56,7 @@ void AssemblageProcessor::processAudio(juce::AudioBuffer<Sample>& buffer) {
 
     const int channels = juce::jmin(2, numOut);
     dac_.setNewFilters(newFilters_->get());
+    dac_.setNoise(noise_->get());
     dac_.process(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
 
     locked_.store(true, std::memory_order_relaxed);
@@ -67,15 +71,18 @@ double AssemblageProcessor::getTailLengthSeconds() const {
 void AssemblageProcessor::getStateInformation(juce::MemoryBlock& data) {
     juce::XmlElement state("AssemblageDAC31");
     state.setAttribute("newFilters", newFilters_->get());
+    state.setAttribute("noise", noise_->get());
     copyXmlToBinary(state, data);
 }
 
 void AssemblageProcessor::setStateInformation(const void* data, int size) {
-    // Sessions saved before the control existed hold no state and keep the
-    // original filters.
+    // Sessions saved before a control existed open with its default: the
+    // original filters, and the noise on.
     const auto state = getXmlFromBinary(data, size);
-    if (state != nullptr && state->hasTagName("AssemblageDAC31"))
+    if (state != nullptr && state->hasTagName("AssemblageDAC31")) {
         newFilters_->setValueNotifyingHost(state->getBoolAttribute("newFilters", false) ? 1.f : 0.f);
+        noise_->setValueNotifyingHost(state->getBoolAttribute("noise", true) ? 1.f : 0.f);
+    }
 }
 
 juce::AudioProcessorEditor* AssemblageProcessor::createEditor() {

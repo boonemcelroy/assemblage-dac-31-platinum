@@ -1,7 +1,8 @@
 // Assemblage DAC 3.1 Platinum emulation
-// PluginProcessor.h - host-facing wrapper. The one control chooses between the
-// original and the new PMD-200 filters. It is a host parameter, so it can be
-// automated, and it is saved with the session.
+// PluginProcessor.h - host-facing wrapper. There are two controls: one chooses
+// between the original and the new PMD-200 filters, the other turns the unit's
+// background noise on or off. Both are host parameters, so they can be
+// automated, and both are saved with the session.
 
 #pragma once
 
@@ -43,6 +44,7 @@ public:
     void setStateInformation(const void*, int) override;
 
     juce::AudioParameterBool& newFiltersParameter() const { return *newFilters_; }
+    juce::AudioParameterBool& noiseParameter() const { return *noise_; }
 
     // Front-panel status for the editor (read on the message thread).
     bool lockLed() const { return locked_.load(std::memory_order_relaxed); }
@@ -55,6 +57,7 @@ private:
 
     assemblage::AssemblageDAC dac_;
     juce::AudioParameterBool* newFilters_; // owned by the base class
+    juce::AudioParameterBool* noise_;      // owned by the base class
     std::atomic<bool> locked_ {false};
     std::atomic<bool> hdcd_ {false};
     std::atomic<double> rate_ {0.0};

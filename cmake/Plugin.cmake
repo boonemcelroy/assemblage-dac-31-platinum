@@ -54,6 +54,7 @@ juce_add_binary_data(AssemblageArt SOURCES
   ${PROJECT_SOURCE_DIR}/art/panel/led_lock.png
   ${PROJECT_SOURCE_DIR}/art/panel/led_hdcd.png
   ${PROJECT_SOURCE_DIR}/art/panel/led_phase.png
+  ${PROJECT_SOURCE_DIR}/art/panel/led_mute.png
   ${PROJECT_SOURCE_DIR}/art/fonts/Cabin.ttf)
 
 target_sources(AssemblageDAC31 PRIVATE
