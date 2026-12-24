@@ -8,10 +8,10 @@ permissions:
   contents: read
 
 env:
-  # The PMD200 work branch builds a separately named test version, which
-  # installs next to the released plugin. Every other branch builds the plugin.
-  TEST_BUILD: ${{ github.ref_name == 'claude/project-thread-u20fcm' && 'ON' || 'OFF' }}
-  PRODUCT: wavRely Assemblage DAC 3.1 Platinum${{ github.ref_name == 'claude/project-thread-u20fcm' && ' PMD200 Test' || '' }}
+  # The PMD200 and AAX work branches build a separately named test version,
+  # which installs next to the released plugin. Every other branch builds the plugin.
+  TEST_BUILD: ${{ contains(fromJSON('["claude/project-thread-u20fcm", "claude/project-thread-h2w6ss"]'), github.ref_name) && 'ON' || 'OFF' }}
+  PRODUCT: wavRely Assemblage DAC 3.1 Platinum${{ contains(fromJSON('["claude/project-thread-u20fcm", "claude/project-thread-h2w6ss"]'), github.ref_name) && ' PMD200 Test' || '' }}
   VERSION: 1.4.0
 
 jobs:
@@ -66,7 +66,7 @@ jobs:
         run: |
           out="dist/AssemblageDAC31-${{ matrix.name }}"
           mkdir -p "$out"
-          for format in VST3 AU LV2 Standalone; do
+          for format in VST3 AU AAX LV2 Standalone; do
             src="build/AssemblageDAC31_artefacts/Release/$format"
             if [ -d "$src" ]; then cp -R "$src" "$out/"; fi
           done
@@ -80,12 +80,32 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           out="dist/AssemblageDAC31-${{ matrix.name }}"
-          for bundle in "$out/VST3/$PRODUCT.vst3" "$out/AU/$PRODUCT.component" "$out/Standalone/$PRODUCT.app"; do
+          for bundle in "$out/VST3/$PRODUCT.vst3" "$out/AU/$PRODUCT.component" "$out/AAX/$PRODUCT.aaxplugin" "$out/Standalone/$PRODUCT.app"; do
             codesign --force --deep --sign - "$bundle"
             codesign --verify --deep --strict "$bundle"
             lipo "$bundle/Contents/MacOS/$PRODUCT" -verify_arch arm64 x86_64
             lipo -info "$bundle/Contents/MacOS/$PRODUCT"
           done
+
+      # Avid's own validator needs a developer account, so this checks only that
+      # the binary loads and answers through its AAX entry points.
+      - name: Load the AAX (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          bundle="dist/AssemblageDAC31-${{ matrix.name }}/AAX/$PRODUCT.aaxplugin"
+          plutil -p "$bundle/Contents/Info.plist"
+          python3 - "$bundle/Contents/MacOS/$PRODUCT" <<'EOF'
+          import ctypes, sys
+          plugin = ctypes.CDLL(sys.argv[1])
+          for name in ("ACFRegisterPlugin", "ACFRegisterComponent", "ACFGetClassFactory",
+                       "ACFCanUnloadNow", "ACFStartup", "ACFShutdown", "ACFGetSDKVersion"):
+              getattr(plugin, name)
+          version = ctypes.c_uint64()
+          result = plugin.ACFGetSDKVersion(ctypes.byref(version))
+          if result != 0 or version.value == 0:
+              sys.exit(f"ACFGetSDKVersion returned {result}, version {version.value:#x}")
+          print(f"AAX binary loads; SDK version {version.value:#x}")
+          EOF
 
       - name: Validate AU (macOS)
         if: runner.os == 'macOS'
