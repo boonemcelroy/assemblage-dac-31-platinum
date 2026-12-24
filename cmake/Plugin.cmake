@@ -13,7 +13,9 @@ endif()
 
 set(ASSEMBLAGE_FORMATS VST3 Standalone)
 if(APPLE)
-  list(APPEND ASSEMBLAGE_FORMATS AU)
+  # AAX uses the SDK bundled with JUCE. The result is unsigned: it loads in Pro
+  # Tools Developer, but regular Pro Tools also needs a PACE signature.
+  list(APPEND ASSEMBLAGE_FORMATS AU AAX)
 elseif(UNIX)
   list(APPEND ASSEMBLAGE_FORMATS LV2)
 endif()
@@ -46,7 +48,8 @@ juce_add_plugin(AssemblageDAC31
   EDITOR_WANTS_KEYBOARD_FOCUS FALSE
   COPY_PLUGIN_AFTER_BUILD FALSE
   VST3_CATEGORIES Fx Tools
-  AU_MAIN_TYPE kAudioUnitType_Effect)
+  AU_MAIN_TYPE kAudioUnitType_Effect
+  AAX_CATEGORY Harmonic)
 
 # Front-panel images, rendered in Blender (see art/), and the caption font.
 juce_add_binary_data(AssemblageArt SOURCES
