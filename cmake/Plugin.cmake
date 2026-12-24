@@ -18,14 +18,27 @@ elseif(UNIX)
   list(APPEND ASSEMBLAGE_FORMATS LV2)
 endif()
 
+# A test build has its own name and IDs, so it installs next to the released
+# plugin and a host can compare the two.
+option(ASSEMBLAGE_TEST_BUILD "Name the plugin as a separate test version" OFF)
+if(ASSEMBLAGE_TEST_BUILD)
+  set(ASSEMBLAGE_PRODUCT "wavRely Assemblage DAC 3.1 Platinum PMD200 Test")
+  set(ASSEMBLAGE_ID "assemblagedac31platinumtest")
+  set(ASSEMBLAGE_CODE Ad3T)
+else()
+  set(ASSEMBLAGE_PRODUCT "wavRely Assemblage DAC 3.1 Platinum")
+  set(ASSEMBLAGE_ID "assemblagedac31platinum")
+  set(ASSEMBLAGE_CODE Ad31)
+endif()
+
 juce_add_plugin(AssemblageDAC31
-  PRODUCT_NAME "wavRely Assemblage DAC 3.1 Platinum"
+  PRODUCT_NAME "${ASSEMBLAGE_PRODUCT}"
   COMPANY_NAME "wavRely"
-  BUNDLE_ID com.wavrely.assemblagedac31platinum
+  BUNDLE_ID com.wavrely.${ASSEMBLAGE_ID}
   PLUGIN_MANUFACTURER_CODE Wvry
-  PLUGIN_CODE Ad31
+  PLUGIN_CODE ${ASSEMBLAGE_CODE}
   FORMATS ${ASSEMBLAGE_FORMATS}
-  LV2URI "urn:wavrely:assemblagedac31platinum"
+  LV2URI "urn:wavrely:${ASSEMBLAGE_ID}"
   IS_SYNTH FALSE
   NEEDS_MIDI_INPUT FALSE
   NEEDS_MIDI_OUTPUT FALSE
@@ -35,11 +48,14 @@ juce_add_plugin(AssemblageDAC31
   VST3_CATEGORIES Fx Tools
   AU_MAIN_TYPE kAudioUnitType_Effect)
 
-# Front-panel images, rendered in Blender (see art/).
+# Front-panel images, rendered in Blender (see art/), and the caption font.
 juce_add_binary_data(AssemblageArt SOURCES
   ${PROJECT_SOURCE_DIR}/art/panel/faceplate.png
   ${PROJECT_SOURCE_DIR}/art/panel/led_lock.png
-  ${PROJECT_SOURCE_DIR}/art/panel/led_hdcd.png)
+  ${PROJECT_SOURCE_DIR}/art/panel/led_hdcd.png
+  ${PROJECT_SOURCE_DIR}/art/panel/led_phase.png
+  ${PROJECT_SOURCE_DIR}/art/panel/led_mute.png
+  ${PROJECT_SOURCE_DIR}/art/fonts/Cabin.ttf)
 
 target_sources(AssemblageDAC31 PRIVATE
   src/plugin/PluginProcessor.cpp

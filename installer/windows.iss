@@ -1,10 +1,10 @@
 ; wavRely Assemblage DAC 3.1 Platinum - Windows installer (Inno Setup 6).
 ;
 ; Build from the repository root:
-;   iscc /DAppVersion=1.2.0 /DSourceDir=<folder with VST3, Standalone, docs> installer\windows.iss
+;   iscc /DAppVersion=1.4.0 /DSourceDir=<folder with VST3, Standalone, docs> installer\windows.iss
 
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.4.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\dist\AssemblageDAC31-Windows-x64"
@@ -12,11 +12,22 @@
 #ifndef OutputDir
   #define OutputDir "..\dist"
 #endif
-#define Product "wavRely Assemblage DAC 3.1 Platinum"
+; /DTestBuild makes a separate product that installs next to the released one.
+#ifdef TestBuild
+  #define Product "wavRely Assemblage DAC 3.1 Platinum PMD200 Test"
+  #define Folder "Assemblage DAC 3.1 Platinum PMD200 Test"
+  #define FileStem "wavRely-Assemblage-DAC-3.1-Platinum-PMD200-Test"
+  #define Id "{{B2C7E1A4-93D6-4F0B-8E55-6A1D0F7C2B98}"
+#else
+  #define Product "wavRely Assemblage DAC 3.1 Platinum"
+  #define Folder "Assemblage DAC 3.1 Platinum"
+  #define FileStem "wavRely-Assemblage-DAC-3.1-Platinum"
+  #define Id "{{7C0B6E0D-6A55-4C1E-9B0F-3D31A7D4E231}"
+#endif
 
 [Setup]
 ; Never change AppId: Windows uses it to recognise upgrades.
-AppId={{7C0B6E0D-6A55-4C1E-9B0F-3D31A7D4E231}
+AppId={#Id}
 AppName={#Product}
 AppVersion={#AppVersion}
 AppVerName={#Product} {#AppVersion}
@@ -24,7 +35,7 @@ AppPublisher=wavRely
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany=wavRely
 VersionInfoDescription={#Product} Setup
-DefaultDirName={autopf}\wavRely\Assemblage DAC 3.1 Platinum
+DefaultDirName={autopf}\wavRely\{#Folder}
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 PrivilegesRequired=admin
@@ -37,7 +48,7 @@ WizardStyle=modern
 CloseApplications=yes
 UninstallDisplayName={#Product}
 OutputDir={#OutputDir}
-OutputBaseFilename=wavRely-Assemblage-DAC-3.1-Platinum-{#AppVersion}-Windows-x64-Setup
+OutputBaseFilename={#FileStem}-{#AppVersion}-Windows-x64-Setup
 
 [Types]
 Name: "plugin"; Description: "VST3 plugin only"

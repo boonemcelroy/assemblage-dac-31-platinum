@@ -8,8 +8,11 @@ permissions:
   contents: read
 
 env:
-  PRODUCT: wavRely Assemblage DAC 3.1 Platinum
-  VERSION: 1.2.0
+  # The PMD200 work branch builds a separately named test version, which
+  # installs next to the released plugin. Every other branch builds the plugin.
+  TEST_BUILD: ${{ github.ref_name == 'claude/project-thread-u20fcm' && 'ON' || 'OFF' }}
+  PRODUCT: wavRely Assemblage DAC 3.1 Platinum${{ github.ref_name == 'claude/project-thread-u20fcm' && ' PMD200 Test' || '' }}
+  VERSION: 1.4.0
 
 jobs:
   build:
@@ -44,7 +47,7 @@ jobs:
             libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl1-mesa-dev
 
       - name: Configure
-        run: cmake -S . -B build -DASSEMBLAGE_BUILD_PLUGIN=ON -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_extra }}
+        run: cmake -S . -B build -DASSEMBLAGE_BUILD_PLUGIN=ON -DCMAKE_BUILD_TYPE=Release -DASSEMBLAGE_TEST_BUILD=$TEST_BUILD ${{ matrix.cmake_extra }}
 
       - name: Build
         # An explicit limit: with make, a bare --parallel starts every job at once
@@ -56,6 +59,8 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then dir=build/Release; else dir=build; fi
           "$dir/smoke_test"
           "$dir/precision_test"
+          "$dir/pmd200_test"
+          "$dir/noise_test"
 
       - name: Collect
         run: |
@@ -88,7 +93,8 @@ jobs:
           mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
           cp -R "dist/AssemblageDAC31-${{ matrix.name }}/AU/$PRODUCT.component" "$HOME/Library/Audio/Plug-Ins/Components/"
           killall -9 AudioComponentRegistrar || true
-          auval -v aufx Ad31 Wvry
+          if [ "$TEST_BUILD" = ON ]; then code=Ad3T; else code=Ad31; fi
+          auval -v aufx "$code" Wvry
 
       - name: Validate VST3 (macOS)
         if: runner.os == 'macOS'
@@ -108,7 +114,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" `
+          $variant = @(if ($env:TEST_BUILD -eq "ON") { "/DTestBuild" })
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" @variant "/DAppVersion=$env:VERSION" `
             "/DSourceDir=$PWD\dist\AssemblageDAC31-${{ matrix.name }}" "/DOutputDir=$PWD\dist" installer\windows.iss
           exit $LASTEXITCODE
 
@@ -119,7 +126,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $quiet = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
           $plugin = "$env:CommonProgramFiles\VST3\$env:PRODUCT.vst3"
-          $app = "$env:ProgramFiles\wavRely\Assemblage DAC 3.1 Platinum"
+          $app = "$env:ProgramFiles\wavRely\" + $env:PRODUCT.Substring(8)
 
           $setup = (Get-ChildItem dist\*-Setup.exe).FullName
           $run = Start-Process $setup -Wait -PassThru -ArgumentList "$quiet /TYPE=full"
@@ -191,7 +198,7 @@ jobs:
           # GitHub refuses this token a release that targets a commit whose
           # workflow files differ from the default branch, so on other branches
           # leave the target out. The notes name the commit either way.
-          title="wavRely Assemblage DAC 3.1 Platinum, build ${{ github.run_number }}"
+          title="$PRODUCT, build ${{ github.run_number }}"
           target=()
           if [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
             target=(--target "$GITHUB_SHA")

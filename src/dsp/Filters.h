@@ -80,18 +80,18 @@ inline std::vector<double> designKaiserLowpass(int length, double cutoff, double
 // ---------------------------------------------------------------------------
 // Polyphase interpolator: one input sample in, L output samples out.
 // The prototype filters run at the high rate and have unity DC gain; the
-// interpolator applies the factor L internally. Two coefficient banks share
-// one input history, so a second filter can be switched in without a
-// discontinuity and costs nothing while it is not being computed.
+// interpolator applies the factor L internally. Any number of coefficient
+// banks share one input history, so another filter can be switched in without
+// a gap and costs nothing while it is not being computed.
 // ---------------------------------------------------------------------------
 class PolyphaseInterpolator {
 public:
-    void setup(const std::vector<double>& protoA, const std::vector<double>& protoB, int factor) {
+    // Every prototype must have the same length.
+    void setup(const std::vector<std::vector<double>>& prototypes, int factor) {
         L_ = factor;
-        const int n = (int)std::max(protoA.size(), protoB.size());
-        taps_ = (n + L_ - 1) / L_;
-        split(protoA, phasesA_);
-        split(protoB, phasesB_);
+        taps_ = ((int)prototypes.front().size() + L_ - 1) / L_;
+        banks_.assign(prototypes.size(), {});
+        for (size_t b = 0; b < prototypes.size(); ++b) split(prototypes[b], banks_[b]);
         history_.assign((size_t)(2 * taps_), 0.0);
         pos_ = 0;
     }
@@ -103,15 +103,18 @@ public:
 
     int factor() const { return L_; }
 
-    // Writes L samples to outA, and to outB when it is not null.
-    void process(double x, double* outA, double* outB) {
+    // Takes the next input sample.
+    void push(double x) {
         // Double-written ring so the newest-first window is contiguous.
         pos_ = (pos_ == 0) ? taps_ - 1 : pos_ - 1;
         history_[(size_t)pos_] = x;
         history_[(size_t)(pos_ + taps_)] = x;
+    }
+
+    // Writes the L output samples that one filter gives for that input.
+    void compute(size_t bank, double* out) const {
         const double* hist = &history_[(size_t)pos_]; // hist[k] = x[m-k]
-        run(phasesA_, hist, outA);
-        if (outB) run(phasesB_, hist, outB);
+        for (int p = 0; p < L_; ++p) out[p] = dot(&banks_[bank][(size_t)(p * taps_)], hist, taps_);
     }
 
 private:
@@ -125,15 +128,9 @@ private:
             }
     }
 
-    void run(const std::vector<double>& phases, const double* hist, double* out) const {
-        for (int p = 0; p < L_; ++p) {
-            out[p] = dot(&phases[(size_t)(p * taps_)], hist, taps_);
-        }
-    }
-
     int L_ = 1;
     int taps_ = 1;
-    std::vector<double> phasesA_, phasesB_;
+    std::vector<std::vector<double>> banks_;
     std::vector<double> history_;
     int pos_ = 0;
 };

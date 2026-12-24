@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 # without the Visual C++ Redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(AssemblageDAC31Platinum VERSION 1.2.0 LANGUAGES C CXX)
+project(AssemblageDAC31Platinum VERSION 1.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -62,3 +62,11 @@ target_link_libraries(smoke_test PRIVATE assemblage_dsp)
 # Checks that nothing in the chain rounds the audio to 24 bits or fewer.
 add_executable(precision_test tools/precision_test.cpp)
 target_link_libraries(precision_test PRIVATE assemblage_dsp)
+
+# Checks the PMD-200 filters and HDCD filter switching against published figures.
+add_executable(pmd200_test tools/pmd200_test.cpp)
+target_link_libraries(pmd200_test PRIVATE assemblage_dsp)
+
+# Checks that the noise control removes the noise and nothing else.
+add_executable(noise_test tools/noise_test.cpp)
+target_link_libraries(noise_test PRIVATE assemblage_dsp)

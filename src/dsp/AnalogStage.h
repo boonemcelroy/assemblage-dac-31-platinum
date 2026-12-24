@@ -136,6 +136,13 @@ public:
     // quickly to its operating point; fast mode reproduces that.
     void setServoFast(bool fast) { servo_.retune(fast ? 40.0 : servoHz_, fs_); }
 
+    // Scales every noise source of this leg (1 = the real board, 0 = silent).
+    void setNoiseLevel(double level) {
+        noiseLevel_ = level;
+        ivAmp_.setNoiseLevel(level);
+        outAmp_.setNoiseLevel(level);
+    }
+
     // Nominal pin voltage per unit of normalised PCM1704 current.
     double nominalVoltsPerFs() const { return v_.iFullScale * v_.rf * v_.rLoad / (v_.rLoad + v_.rBuildOut); }
 
@@ -147,7 +154,7 @@ public:
         current += (dacRail + (dacRail - dacRailPrev_) * dacPsrrDeriv_) * dacPsrr_;
         dacRailPrev_ = dacRail;
         ref_ = refA_ * ref_ + (1.0 - refA_) * noise_.fastGaussian();
-        current *= 1.0 + refScale_ * ref_;
+        current *= 1.0 + refScale_ * noiseLevel_ * ref_;
 
         // Zero-order hold of the conversion-rate current steps: sinc(f/fconv),
         // as a 3-tap symmetric FIR accurate to 0.001 dB in the audio band.
@@ -158,8 +165,8 @@ public:
         // ---- I/V: OPA627BP with Caddock Rf ----------------------------------
         const double amps = held * v_.iFullScale;
         double v = amps * rf_.resistance(vIvPrev_);         // TCR self-heating + VCR
-        v += ivNoiseRms_ * noise_.fastGaussian()            // Johnson + current noise
-           + vIvPrev_ * excessDensity_ * excessRf_.next();  // Caddock excess noise
+        v += ivNoiseRms_ * noiseLevel_ * noise_.fastGaussian()            // Johnson + current noise
+           + vIvPrev_ * excessDensity_ * noiseLevel_ * excessRf_.next();  // Caddock excess noise
         v = iv_.process(v);                                  // Rf || Cf pole
         v += ivAmp_.noise() + ivAmp_.supplyRipple(pos15, neg15) + ivAmp_.distortion(v);
         v = ivAmp_.limit(v, 15.0 + pos15, -15.0 + neg15);
@@ -170,7 +177,7 @@ public:
         v = servo_.process(v);
 
         // ---- passive RC, then the OPA627BP + BUF634 Sallen-Key --------------
-        v = rc_.process(v + outNoiseRms_ * noise_.fastGaussian());
+        v = rc_.process(v + outNoiseRms_ * noiseLevel_ * noise_.fastGaussian());
         v = out_.process(v);
         v += outAmp_.noise() + outAmp_.supplyRipple(pos15, neg15) + outAmp_.distortion(v);
         v = outAmp_.limit(v, 15.0 + pos15, -15.0 + neg15);
@@ -217,6 +224,7 @@ private:
     double dacPsrr_ = 0.0, dacPsrrDeriv_ = 0.0, dacRailPrev_ = 0.0;
     double refA_ = 0.0, refScale_ = 0.0, ref_ = 0.0;
     double loadFactor_ = 1.0;
+    double noiseLevel_ = 1.0;
     double z1_ = 0.0, z2_ = 0.0, vIvPrev_ = 0.0;
     double supplyPos_ = 0.0, supplyNeg_ = 0.0;
 };
