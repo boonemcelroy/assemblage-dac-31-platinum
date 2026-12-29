@@ -16,8 +16,9 @@ namespace {
 
 constexpr double kTwoPi = 6.283185307179586;
 
-std::vector<double> render(double rate, double bias, double amplitude) {
+std::vector<double> render(double rate, double bias, double amplitude, bool newFilters) {
     auto dac = std::make_unique<assemblage::AssemblageDAC>();
+    dac->setNewFilters(newFilters);
     dac->prepare(rate);
     std::vector<double> out;
     const int block = 256, blocks = 80;
@@ -33,13 +34,13 @@ std::vector<double> render(double rate, double bias, double amplitude) {
     return out;
 }
 
-bool check(double rate, int bits) {
+bool check(double rate, int bits, bool newFilters) {
     // Peak of the tone = one step of a <bits>-bit word. The bias keeps the
     // ladder on one code so its (intended) bit errors do not enter the test.
     const double amplitude = std::ldexp(1.0, 1 - bits);
     const double lsb = 1.0 / (8388608.0 * 0.5 * assemblage::PMD200::kHeadroom);
     const double bias = 1000.5 * lsb;
-    const auto quiet = render(rate, bias, 0.0), tone = render(rate, bias, amplitude);
+    const auto quiet = render(rate, bias, 0.0, newFilters), tone = render(rate, bias, amplitude, newFilters);
 
     // Least-squares fit of the tone to the second half of the difference.
     double ss = 0, sc = 0, energy = 0;
@@ -56,8 +57,8 @@ bool check(double rate, int bits) {
     const double gainDb = 20.0 * std::log10(fitted / amplitude + 1e-30);
     const double errorDb = 20.0 * std::log10(residue / (fitted / std::sqrt(2.0) + 1e-30) + 1e-30);
     const bool ok = std::fabs(gainDb) < 0.2 && errorDb < -40.0;
-    std::printf("%s  %6.0f Hz  tone at the last bit of %d-bit audio: gain %+.2f dB, error %.0f dB\n", ok ? "ok  " : "FAIL",
-                rate, bits, gainDb, errorDb);
+    std::printf("%s  %6.0f Hz  %s filters  tone at the last bit of %d-bit audio: gain %+.2f dB, error %.0f dB\n", ok ? "ok  " : "FAIL",
+                rate, newFilters ? "new" : "old", bits, gainDb, errorDb);
     return ok;
 }
 
@@ -66,7 +67,8 @@ bool check(double rate, int bits) {
 int main() {
     bool ok = true;
     for (double rate : {44100.0, 96000.0, 192000.0})
-        for (int bits : {24, 28, 32}) ok = check(rate, bits) && ok;
+        for (int bits : {24, 28, 32})
+            for (bool newFilters : {false, true}) ok = check(rate, bits, newFilters) && ok;
     std::puts(ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
 }

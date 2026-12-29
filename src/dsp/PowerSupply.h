@@ -256,6 +256,11 @@ public:
         for (auto& c : loadState_) c[0] = c[1] = 0.0;
     }
 
+    // Scales the background the supply adds, mains ripple and regulator noise
+    // (1 = the real supply, 0 = clean DC). Rail sag from the signal is part of
+    // the unit's response to music and always stays.
+    void setNoiseLevel(double level) { noiseLevel_ = level; }
+
     double railImpedance() const { return tables_->zRailLowFreq; }
 
     // Advances one conversion. supplyCurrent[ch][0/1]: extra current drawn
@@ -266,9 +271,9 @@ public:
         const double fr = pos - i0;
         const int i1 = (i0 + 1) % RectifierSim::kBins;
         auto lerp = [&](const std::vector<double>& t) { return t[(size_t)i0] + fr * (t[(size_t)i1] - t[(size_t)i0]); };
-        const double ripPos = lerp(tables_->opampPos);
-        const double ripNeg = lerp(tables_->opampNeg);
-        const double ripDac = lerp(tables_->dacRipple);
+        const double ripPos = noiseLevel_ * lerp(tables_->opampPos);
+        const double ripNeg = noiseLevel_ * lerp(tables_->opampNeg);
+        const double ripDac = noiseLevel_ * lerp(tables_->dacRipple);
         phase_ += phaseInc_;
         if (phase_ >= 1.0) phase_ -= 1.0;
 
@@ -277,10 +282,10 @@ public:
             // rail sag from the signal current, through the rail impedance's own corner
             for (int r = 0; r < 2; ++r)
                 loadState_[ch][r] = loadA_ * loadState_[ch][r] + (1.0 - loadA_) * supplyCurrent[ch][r] * z;
-            out[ch].pos15 = ripPos - loadState_[ch][0] + regNoiseRms_ * rng_.fastGaussian();
-            out[ch].neg15 = ripNeg + loadState_[ch][1] + regNoiseRms_ * rng_.fastGaussian();
-            out[ch].pos5 = ripDac + dacRegNoiseRms_ * rng_.fastGaussian();
-            out[ch].neg5 = -ripDac + dacRegNoiseRms_ * rng_.fastGaussian();
+            out[ch].pos15 = ripPos - loadState_[ch][0] + regNoiseRms_ * noiseLevel_ * rng_.fastGaussian();
+            out[ch].neg15 = ripNeg + loadState_[ch][1] + regNoiseRms_ * noiseLevel_ * rng_.fastGaussian();
+            out[ch].pos5 = ripDac + dacRegNoiseRms_ * noiseLevel_ * rng_.fastGaussian();
+            out[ch].neg5 = -ripDac + dacRegNoiseRms_ * noiseLevel_ * rng_.fastGaussian();
         }
     }
 
@@ -385,6 +390,7 @@ private:
 
     double convRate_ = 352800.0, phase_ = 0.0, phaseInc_ = 0.0;
     double regNoiseRms_ = 0.0, dacRegNoiseRms_ = 0.0, loadA_ = 0.0;
+    double noiseLevel_ = 1.0;
     double loadState_[2][2] {};
     const Tables* tables_ = nullptr;
     Rng rng_;

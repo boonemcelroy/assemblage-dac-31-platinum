@@ -8,8 +8,11 @@ permissions:
   contents: read
 
 env:
-  PRODUCT: wavRely Assemblage DAC 3.1 Platinum
-  VERSION: 1.1.0
+  # The PMD200, AAX and 1.4.0 release branches build a separately named test version,
+  # which installs next to the released plugin. Every other branch builds the plugin.
+  TEST_BUILD: ${{ contains(fromJSON('["claude/project-thread-u20fcm", "claude/project-thread-h2w6ss", "claude/project-thread-6wmk85"]'), github.ref_name) && 'ON' || 'OFF' }}
+  PRODUCT: wavRely Assemblage DAC 3.1 Platinum${{ contains(fromJSON('["claude/project-thread-u20fcm", "claude/project-thread-h2w6ss", "claude/project-thread-6wmk85"]'), github.ref_name) && ' PMD200 Test' || '' }}
+  VERSION: 1.4.0
 
 jobs:
   build:
@@ -44,41 +47,66 @@ jobs:
             libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev libgl1-mesa-dev
 
       - name: Configure
-        run: cmake -S . -B build -DASSEMBLAGE_BUILD_PLUGIN=ON -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_extra }}
+        run: cmake -S . -B build -DASSEMBLAGE_BUILD_PLUGIN=ON -DCMAKE_BUILD_TYPE=Release -DASSEMBLAGE_TEST_BUILD=$TEST_BUILD ${{ matrix.cmake_extra }}
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        # An explicit limit: with make, a bare --parallel starts every job at once
+        # and can exhaust the runner's memory.
+        run: cmake --build build --config Release --parallel 4
 
       - name: DSP smoke and precision tests
         run: |
           if [ "$RUNNER_OS" = Windows ]; then dir=build/Release; else dir=build; fi
           "$dir/smoke_test"
           "$dir/precision_test"
+          "$dir/pmd200_test"
+          "$dir/noise_test"
 
       - name: Collect
         run: |
           out="dist/AssemblageDAC31-${{ matrix.name }}"
           mkdir -p "$out"
-          for format in VST3 AU LV2 Standalone; do
+          for format in VST3 AU AAX LV2 Standalone; do
             src="build/AssemblageDAC31_artefacts/Release/$format"
             if [ -d "$src" ]; then cp -R "$src" "$out/"; fi
           done
           # MSVC leaves import libraries next to the plugin; they are not for users.
           rm -f "$out"/*/*.lib "$out"/*/*.exp "$out"/*/*.pdb
-          cp README.md docs/DESIGN.md docs/COMPONENTS.md "$out/"
-          cp third_party/libhdcd/LICENSE "$out/libhdcd-LICENSE.txt"
+          # Same layout as the repository, so the links between documents work.
+          cp README.md LICENSE THIRD-PARTY-NOTICES.txt "$out/"
+          cp -R docs "$out/docs"
           find dist -maxdepth 4
 
       - name: Sign ad hoc and check architectures (macOS)
         if: runner.os == 'macOS'
         run: |
           out="dist/AssemblageDAC31-${{ matrix.name }}"
-          for bundle in "$out/VST3/$PRODUCT.vst3" "$out/AU/$PRODUCT.component" "$out/Standalone/$PRODUCT.app"; do
+          for bundle in "$out/VST3/$PRODUCT.vst3" "$out/AU/$PRODUCT.component" "$out/AAX/$PRODUCT.aaxplugin" "$out/Standalone/$PRODUCT.app"; do
             codesign --force --deep --sign - "$bundle"
             codesign --verify --deep --strict "$bundle"
             lipo "$bundle/Contents/MacOS/$PRODUCT" -verify_arch arm64 x86_64
             lipo -info "$bundle/Contents/MacOS/$PRODUCT"
           done
+
+      # Avid's own validator needs a developer account, so this checks only that
+      # the binary loads and answers through its AAX entry points.
+      - name: Load the AAX (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          bundle="dist/AssemblageDAC31-${{ matrix.name }}/AAX/$PRODUCT.aaxplugin"
+          plutil -p "$bundle/Contents/Info.plist"
+          python3 - "$bundle/Contents/MacOS/$PRODUCT" <<'EOF'
+          import ctypes, sys
+          plugin = ctypes.CDLL(sys.argv[1])
+          for name in ("ACFRegisterPlugin", "ACFRegisterComponent", "ACFGetClassFactory",
+                       "ACFCanUnloadNow", "ACFStartup", "ACFShutdown", "ACFGetSDKVersion"):
+              getattr(plugin, name)
+          version = ctypes.c_uint64()
+          result = plugin.ACFGetSDKVersion(ctypes.byref(version))
+          if result != 0 or version.value == 0:
+              sys.exit(f"ACFGetSDKVersion returned {result}, version {version.value:#x}")
+          print(f"AAX binary loads; SDK version {version.value:#x}")
+          EOF
 
       - name: Validate AU (macOS)
         if: runner.os == 'macOS'
@@ -86,7 +114,8 @@ jobs:
           mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
           cp -R "dist/AssemblageDAC31-${{ matrix.name }}/AU/$PRODUCT.component" "$HOME/Library/Audio/Plug-Ins/Components/"
           killall -9 AudioComponentRegistrar || true
-          auval -v aufx Ad31 Wvry
+          if [ "$TEST_BUILD" = ON ]; then code=Ad3T; else code=Ad31; fi
+          auval -v aufx "$code" Wvry
 
       - name: Validate VST3 (macOS)
         if: runner.os == 'macOS'
@@ -106,7 +135,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VERSION" `
+          $variant = @(if ($env:TEST_BUILD -eq "ON") { "/DTestBuild" })
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" @variant "/DAppVersion=$env:VERSION" `
             "/DSourceDir=$PWD\dist\AssemblageDAC31-${{ matrix.name }}" "/DOutputDir=$PWD\dist" installer\windows.iss
           exit $LASTEXITCODE
 
@@ -117,7 +147,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $quiet = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
           $plugin = "$env:CommonProgramFiles\VST3\$env:PRODUCT.vst3"
-          $app = "$env:ProgramFiles\wavRely\Assemblage DAC 3.1 Platinum"
+          $app = "$env:ProgramFiles\wavRely\" + $env:PRODUCT.Substring(8)
 
           $setup = (Get-ChildItem dist\*-Setup.exe).FullName
           $run = Start-Process $setup -Wait -PassThru -ArgumentList "$quiet /TYPE=full"
@@ -183,8 +213,19 @@ jobs:
           merge-multiple: true
 
       - name: Create draft release
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          gh release create "build-${{ github.run_number }}" packages/* --draft \
-            --target "$GITHUB_SHA" \
-            --title "wavRely Assemblage DAC 3.1 Platinum, build ${{ github.run_number }}" \
+          # GitHub refuses this token a release that targets a commit whose
+          # workflow files differ from the default branch, so on other branches
+          # leave the target out. The notes name the commit either way.
+          title="$PRODUCT, build ${{ github.run_number }}"
+          target=()
+          if [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
+            target=(--target "$GITHUB_SHA")
+          else
+            title="$title (test build, do not publish)"
+          fi
+          gh release create "build-${{ github.run_number }}" packages/* --draft "${target[@]}" \
+            --title "$title" \
             --notes "Automated build of $GITHUB_SHA. See README.md in each package for install steps."

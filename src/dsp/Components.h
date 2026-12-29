@@ -312,7 +312,10 @@ public:
     }
 
     // Output-referred input voltage noise (white + 1/f), times noise gain.
-    double noise() { return (whiteRms_ * white_.fastGaussian() + pinkAt1k_ * pink_.next()) * noiseGain_; }
+    double noise() { return (whiteRms_ * white_.fastGaussian() + pinkAt1k_ * pink_.next()) * noiseGain_ * noiseLevel_; }
+
+    // Scales that noise (1 = the real part, 0 = silent).
+    void setNoiseLevel(double level) { noiseLevel_ = level; }
 
     double inputCurrentNoiseDensity() const { return spec_.inWhite; }
 
@@ -336,6 +339,7 @@ private:
     double psrrDc_ = 1e-6, psrrDeriv_ = 0.0, rPrev_ = 0.0;
     double slewPerSample_ = 1.0, yPrev_ = 0.0;
     double whiteRms_ = 0.0, pinkAt1k_ = 0.0;
+    double noiseLevel_ = 1.0;
     PinkNoise pink_;
     Rng white_;
 };

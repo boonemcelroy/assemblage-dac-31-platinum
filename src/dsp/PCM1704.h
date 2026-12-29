@@ -155,8 +155,11 @@ public:
         prevLadder_ = ladder;
 
         const double out = gain_ * (value + glitch) / kFullScale + zero_;
-        return out + noiseRms_ * noiseRng_.fastGaussian();
+        return out + noiseRms_ * noiseLevel_ * noiseRng_.fastGaussian();
     }
+
+    // Scales the chip's output noise (1 = the real chip, 0 = silent).
+    void setNoiseLevel(double level) { noiseLevel_ = level; }
 
     double gain() const { return gain_; }
 
@@ -195,6 +198,7 @@ private:
     double gain_ = 1.0;
     double zero_ = 0.0;
     double noiseRms_ = 0.0;
+    double noiseLevel_ = 1.0;
     Rng noiseRng_;
     uint32_t prevMag_ = 0;
     int prevLadder_ = 0;
