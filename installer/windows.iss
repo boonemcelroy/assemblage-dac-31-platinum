@@ -63,7 +63,9 @@ Name: "standalone"; Description: "Standalone app"; Types: full
 Source: "{#SourceDir}\VST3\{#Product}.vst3\*"; DestDir: "{commoncf64}\VST3\{#Product}.vst3"; Components: vst3; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\Standalone\{#Product}.exe"; DestDir: "{app}"; Components: standalone; Flags: ignoreversion
 Source: "{#SourceDir}\*.md"; DestDir: "{app}\Documentation"; Flags: ignoreversion
-Source: "{#SourceDir}\libhdcd-LICENSE.txt"; DestDir: "{app}\Documentation"; Flags: ignoreversion
+Source: "{#SourceDir}\LICENSE"; DestDir: "{app}\Documentation"; Flags: ignoreversion
+Source: "{#SourceDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}\Documentation"; Flags: ignoreversion
+Source: "{#SourceDir}\docs\*"; DestDir: "{app}\Documentation\docs"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#Product}"; Filename: "{app}\{#Product}.exe"; Components: standalone

@@ -98,5 +98,4 @@ The non-HDCD path runs 7 dB below the PCM1704s' full scale: 6 dB of HDCD gain sc
 
 ## Licences
 
-* libhdcd: Simplified BSD (third_party/libhdcd/LICENSE). Its copyright notice must ship with binaries.
-* JUCE 9: AGPLv3 or the JUCE commercial licence. Personal use is fine. Distributing builds requires one of the two.
+The plugin is under the AGPLv3 ([LICENSE](../LICENSE)). JUCE 9 is used under its AGPLv3 option and the AAX SDK under its GPLv3 option, so distributed builds must come with this source. [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt) has the notices that must ship with binaries, including libhdcd's.

@@ -8,10 +8,10 @@ permissions:
   contents: read
 
 env:
-  # The PMD200 and AAX work branches build a separately named test version,
+  # The PMD200, AAX and 1.4.0 release branches build a separately named test version,
   # which installs next to the released plugin. Every other branch builds the plugin.
-  TEST_BUILD: ${{ contains(fromJSON('["claude/project-thread-u20fcm", "claude/project-thread-h2w6ss"]'), github.ref_name) && 'ON' || 'OFF' }}
-  PRODUCT: wavRely Assemblage DAC 3.1 Platinum${{ contains(fromJSON('["claude/project-thread-u20fcm", "claude/project-thread-h2w6ss"]'), github.ref_name) && ' PMD200 Test' || '' }}
+  TEST_BUILD: ${{ contains(fromJSON('["claude/project-thread-u20fcm", "claude/project-thread-h2w6ss", "claude/project-thread-6wmk85"]'), github.ref_name) && 'ON' || 'OFF' }}
+  PRODUCT: wavRely Assemblage DAC 3.1 Platinum${{ contains(fromJSON('["claude/project-thread-u20fcm", "claude/project-thread-h2w6ss", "claude/project-thread-6wmk85"]'), github.ref_name) && ' PMD200 Test' || '' }}
   VERSION: 1.4.0
 
 jobs:
@@ -72,8 +72,9 @@ jobs:
           done
           # MSVC leaves import libraries next to the plugin; they are not for users.
           rm -f "$out"/*/*.lib "$out"/*/*.exp "$out"/*/*.pdb
-          cp README.md docs/DESIGN.md docs/COMPONENTS.md "$out/"
-          cp third_party/libhdcd/LICENSE "$out/libhdcd-LICENSE.txt"
+          # Same layout as the repository, so the links between documents work.
+          cp README.md LICENSE THIRD-PARTY-NOTICES.txt "$out/"
+          cp -R docs "$out/docs"
           find dist -maxdepth 4
 
       - name: Sign ad hoc and check architectures (macOS)

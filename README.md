@@ -1,5 +1,9 @@
 # wavRely Assemblage DAC 3.1 Platinum: plugin emulation
 
+![The plugin's front panel, a render of the black Assemblage DAC 3.1 Platinum faceplate](docs/images/faceplate.png)
+
+**[User manual](docs/MANUAL.md)** · **[Downloads](../../releases)** · [Design notes](docs/DESIGN.md) · [Component models](docs/COMPONENTS.md)
+
 This is an emulation of the Sonic Frontiers / Parts Connection Assemblage DAC 3.1 Platinum, available as VST3 (all platforms), AU and AAX (macOS), LV2 (Linux) and a standalone app. Insert it as the last plugin in a chain, or put it on a file you want to hear through the unit. It has two controls: the PHASE button compares two sets of digital filters, and the MUTE button turns the unit's background noise on or off.
 
 The plugin models the PMD-200 HDCD decoder and 8x filter, four hand-selected PCM1704U-K R-2R converters in true differential, OPA627BP op amps throughout (I/V, servo, output with BUF634), Caddock resistors, a power supply simulated from the mains (HEXFRED bridges, Black Gate and OS-CON rail network) and the dual-PLL clock. See [docs/DESIGN.md](docs/DESIGN.md) for the signal path and measurements, and [docs/COMPONENTS.md](docs/COMPONENTS.md) for the model of every named part (Caddock, Black Gate, OS-CON, HEXFRED, PCM1704-K, OPA627BP, BUF634, regulators, dual PLL) with its sources and assumptions.
@@ -32,6 +36,8 @@ The filters, converter and op-amp distortion, power-supply sag and clock jitter 
 
 ## Install
 
+The [user manual](docs/MANUAL.md#3-install) has the full steps. The 1.4.0 release is named `wavRely Assemblage DAC 3.1 Platinum PMD200 Test`, so it installs next to an earlier version; its files carry that name in place of the one below.
+
 * **macOS:** copy `wavRely Assemblage DAC 3.1 Platinum.vst3` to `~/Library/Audio/Plug-Ins/VST3/` and the `.component` to `~/Library/Audio/Plug-Ins/Components/`. The builds are unsigned, so run `xattr -dr com.apple.quarantine <file>` on each one once.
 * **Pro Tools (macOS, testing only):** copy the `.aaxplugin` to `/Library/Application Support/Avid/Audio/Plug-Ins/` and run `sudo xattr -dr com.apple.quarantine <file>` on it once. It has no PACE signature, so it is only for Pro Tools Developer, which comes with an [Avid AAX developer account](https://developer.avid.com/aax/); regular Pro Tools will not load it. It is listed under **Harmonic**.
 * **Windows:** run the `Setup.exe`. It installs the VST3 to `C:\Program Files\Common Files\VST3\` and, optionally, the standalone app. The installer is unsigned, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**. From the zip instead, copy the `.vst3` folder to that same location yourself.
@@ -63,3 +69,9 @@ cmake -S . -B build && cmake --build build      # DSP core + offline renderer
 python3 tools/measure.py build/assemblage_render
 build/assemblage_render in.wav out.wav          # render a file through the unit
 ```
+
+## License
+
+Copyright (C) 2026 wavRely. This program is free software under the [GNU Affero General Public License, version 3](LICENSE) only, and comes with no warranty. The software it is built with has its own terms, listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+This is an independent emulation, not made or endorsed by the makers of the original hardware. Product names and trademarks belong to their owners.
